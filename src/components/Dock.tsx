@@ -168,14 +168,10 @@ export function Dock() {
 
       <AgentSwitcher />
 
-      {isProject && (
-        <>
-          <IconButton title={s.sidebarOpen ? "Hide files" : "Show files"} active={s.sidebarOpen} onClick={() => s.setSidebarOpen((v) => !v)}>
-            <PanelLeft size={16} />
-          </IconButton>
-          <ProjectButton />
-        </>
-      )}
+      <IconButton title={s.sidebarOpen ? "Hide sidebar" : "Show chats & files"} active={s.sidebarOpen} onClick={() => s.setSidebarOpen((v) => !v)}>
+        <PanelLeft size={16} />
+      </IconButton>
+      {isProject && <ProjectButton />}
 
       <div className="flex-1" />
 

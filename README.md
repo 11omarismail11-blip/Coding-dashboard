@@ -2,15 +2,26 @@
 
 A beautiful, Apple-style **liquid glass** app for chatting with AI and building software with **Claude Code** or **Codex**, running right on your own computer.
 
+## 🚀 Get started in 3 steps
+
+| | |
+|:---:|---|
+| **1** | **Download it.** Click the green **`<> Code`** button at the top of this page → **Download ZIP**, then unzip it (double-click on Mac, or right-click → **Extract All** on Windows). |
+| **2** | **Start it.**<br>🍎 **Mac:** right-click **`Start-Command-Center.command`** → **Open** (or just double-click it).<br>🪟 **Windows:** double-click **`Start-Command-Center.bat`**. |
+| **3** | **That's it!** Your browser opens automatically. Start chatting or building! 🎉 |
+
+> **First launch takes 2–4 minutes** while it sets itself up. After that it opens in seconds.
+>
+> **You need two free things installed once:** [Node.js](https://nodejs.org) (the launcher opens the download page for you if it's missing) and **Claude Code**, signed in. Stuck? Follow the detailed guide for [🍎 Mac](#-mac-instructions) or [🪟 Windows](#-windows-instructions) below.
+
+---
+
+## ✨ What it does
+
 - 💬 **Chat**: ask anything, like the Claude or ChatGPT website.
+- 🕘 **Recent chats**: every Claude Code conversation you've had, from this app or the terminal, listed in the sidebar. Click one to pick up exactly where you left off.
 - 📁 **Project**: point the AI at a folder and it can create files, edit code, run commands and build whole apps while you watch.
 - 🎨 **Glass Studio**: real WebGL glass that bends light. Tweak it live, pick a wallpaper, or use your own photo or video.
-
-## 👉 Pick your computer
-
-### [🍎 I have a Mac](#-mac-instructions) · [🪟 I have Windows](#-windows-instructions)
-
-Setup takes about **10 minutes, one time only**. After that, starting the app is one double-click.
 
 ---
 
@@ -151,7 +162,8 @@ A black window opens and sets everything up. **The first time takes 2–4 minute
 | **Open folder…** | Pick any folder on your computer to work in. |
 | **+ New** | Make a fresh, empty project folder, then ask: *"Build me a to-do app."* |
 | **Studio** (top right) | Change the glass look, presets, wallpaper, or upload your own image or video. |
-| **Left panel** | Your project's files. Click one to preview it, or 📎 to attach it to your message. |
+| **Left panel → Chats** | Your recent conversations. Click one to reopen it and keep going; **+ New chat** starts fresh. |
+| **Left panel → Files** | Your project's files. Click one to preview it, or 📎 to attach it to your message. |
 | **Ctrl + K** (⌘ + K on Mac) | Search every command. |
 
 **In Project mode you choose how much freedom the AI gets** (buttons in the message bar):

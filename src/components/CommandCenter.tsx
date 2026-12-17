@@ -38,7 +38,7 @@ function Toast() {
 }
 
 function Shell() {
-  const { sidebarOpen, bentoOpen, studioOpen, workspace } = useSession();
+  const { sidebarOpen, bentoOpen, studioOpen } = useSession();
   useGlassSheen();
   return (
     <>
@@ -46,7 +46,7 @@ function Shell() {
       <div className="relative z-10 flex h-dvh flex-col gap-4 p-4 lg:gap-5 lg:p-6">
         <Dock />
         <main className="flex min-h-0 flex-1 gap-4 lg:gap-5">
-          <AnimatePresence initial={false}>{workspace === "project" && sidebarOpen && <Sidebar key="sidebar" />}</AnimatePresence>
+          <AnimatePresence initial={false}>{sidebarOpen && <Sidebar key="sidebar" />}</AnimatePresence>
           <Chat />
           {/* One right-hand slot: Studio replaces the session deck, never overlaps it. */}
           <AnimatePresence initial={false} mode="wait">

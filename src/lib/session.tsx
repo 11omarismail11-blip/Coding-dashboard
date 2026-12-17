@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AgentEvent, ToolView, Workspace } from "./agent-events";
 import { AGENTS, type AgentId, type Mode } from "./agents";
 import { api, basename, streamAgent, type CliInfo } from "./api";
+import type { SessionSummary } from "./history-types";
 
 export type ToolStatus = "running" | "done" | "error" | "denied";
 
@@ -72,6 +73,11 @@ interface Ctx {
   stats: Stats;
   fsVersion: number;
   bumpFs: () => void;
+  // history
+  historyVersion: number;
+  activeSessionId: string | null;
+  loadingSessionId: string | null;
+  openSession: (s: SessionSummary) => void;
   // UI
   sidebarOpen: boolean;
   setSidebarOpen: (v: boolean | ((p: boolean) => boolean)) => void;
@@ -129,8 +135,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [focusPromptTick, setFocusTick] = useState(0);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const [activeSessions, setActiveSessions] = useState<Record<string, string>>({});
+  const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
 
+  // Ref for the streaming loop (always current), mirrored into state for rendering.
   const sessionIds = useRef<Record<string, string>>({});
+  const rememberSession = useCallback((key: string, id: string | null) => {
+    if (id) sessionIds.current[key] = id;
+    else delete sessionIds.current[key];
+    setActiveSessions({ ...sessionIds.current });
+  }, []);
   const abortRef = useRef<AbortController | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefsLoaded = useRef(false);
@@ -266,7 +281,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const handle = (e: AgentEvent) => {
         switch (e.t) {
           case "init":
-            if (e.sessionId) sessionIds.current[sessKey] = e.sessionId;
+            if (e.sessionId) rememberSession(sessKey, e.sessionId);
             cur.model = e.model;
             break;
           case "text": {
@@ -305,7 +320,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             break;
           }
           case "result":
-            if (e.sessionId) sessionIds.current[sessKey] = e.sessionId;
+            if (e.sessionId) rememberSession(sessKey, e.sessionId);
             cur.costUsd = e.costUsd;
             cur.durationMs = e.durationMs;
             outTokens += e.tokensOut;
@@ -352,10 +367,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (abortRef.current === ctrl) abortRef.current = null;
           setStreaming(false);
           if (workspace === "project") setFsVersion((n) => n + 1);
+          if (agent === "claude") setHistoryVersion((n) => n + 1);
         }
       })();
     },
-    [agent, attachments, mode, projectPath, showToast, threadKey, workspace],
+    [agent, attachments, mode, projectPath, rememberSession, showToast, threadKey, workspace],
   );
 
   const send = useCallback((prompt: string, opts?: { allowTools?: string[] }) => run(prompt, opts ?? {}), [run]);
@@ -379,8 +395,55 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setThreads((t) => ({ ...t, [threadKey]: [] }));
     setStatsByKey((s) => ({ ...s, [threadKey]: EMPTY_STATS }));
     for (const k of Object.keys(sessionIds.current)) if (k.endsWith(`|${threadKey}`)) delete sessionIds.current[k];
+    setActiveSessions({ ...sessionIds.current });
     showToast("New conversation");
+    setFocusTick((n) => n + 1);
   }, [showToast, stop, threadKey]);
+
+  /** Load a past Claude Code conversation and make the next message continue it (--resume). */
+  const openSession = useCallback(
+    async (s: SessionSummary) => {
+      if (abortRef.current) {
+        showToast("Wait for the current reply to finish (or press Stop)");
+        return;
+      }
+      setLoadingSessionId(s.id);
+      try {
+        const d = await api.session(s.id);
+        const sum = d.summary;
+        const missingFolder = !sum.isChat && !!sum.cwd && !sum.cwdExists;
+        const ws: Workspace = sum.isChat || !sum.cwd || missingFolder ? "chat" : "project";
+        const key = ws === "chat" ? "chat" : `project:${sum.cwd}`;
+        const loaded: Message[] = d.messages.map((m) => ({ id: `${s.id}:${m.id}`, role: m.role, agent: "claude", parts: m.parts, createdAt: m.createdAt || sum.updatedAt, model: m.model ?? null }));
+        const info = (text: string): Message => ({ id: uid(), role: "assistant", agent: "claude", parts: [{ kind: "notice", id: uid(), level: "info", text }], createdAt: sum.createdAt });
+        if (d.truncated) loaded.unshift(info("This is a long conversation, so only the most recent messages are shown. Claude still remembers all of it."));
+        if (missingFolder) loaded.push(info(`The folder this conversation used (${sum.cwd}) no longer exists, so a new message here starts a fresh General Chat.`));
+
+        setAgentState("claude");
+        setWorkspaceState(ws);
+        if (ws === "project" && sum.cwd) {
+          const cwd = sum.cwd;
+          setProjectPath(cwd);
+          setRecents((r) => [cwd, ...r.filter((x) => x.toLowerCase() !== cwd.toLowerCase())].slice(0, 8));
+          setFsVersion((n) => n + 1);
+        }
+        setAttachments([]);
+        setThreads((t) => ({ ...t, [key]: loaded }));
+        setStatsByKey((all) => ({ ...all, [key]: EMPTY_STATS }));
+        for (const k of Object.keys(sessionIds.current)) if (k.endsWith(`|${key}`)) delete sessionIds.current[k];
+        rememberSession(`claude|${key}`, missingFolder ? null : sum.id);
+        showToast(`Opened “${sum.title}”`);
+        setFocusTick((n) => n + 1);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Couldn't open that conversation");
+      } finally {
+        setLoadingSessionId(null);
+      }
+    },
+    [rememberSession, showToast],
+  );
+
+  const activeSessionId = activeSessions[`claude|${threadKey}`] ?? null;
 
   const attach = useCallback(
     (path: string) => {
@@ -396,6 +459,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value={{
         agent, setAgent, workspace, setWorkspace, projectPath, openProject, recents, mode, setMode, clis, refreshClis,
         messages, streaming, send, approve, stop, clear, draft, setDraft, attachments, attach, detach, stats, fsVersion, bumpFs,
+        historyVersion, activeSessionId, loadingSessionId, openSession,
         sidebarOpen, setSidebarOpen, bentoOpen, setBentoOpen, studioOpen, setStudioOpen, paletteOpen, setPaletteOpen,
         folderPickerOpen, setFolderPickerOpen, newProjectOpen, setNewProjectOpen, previewPath, setPreviewPath, toast, showToast, focusPromptTick, focusPrompt,
       }}

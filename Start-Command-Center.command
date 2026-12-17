@@ -53,7 +53,7 @@ fi
 # 3. Install dependencies on first run.
 if [ ! -f node_modules/next/package.json ]; then
   echo "  Installing dependencies - first run only, takes 1 to 3 minutes..."
-  npm install --no-audit --no-fund || { echo "  npm install failed. Check your internet connection."; pause_and_exit 1; }
+  npm install --no-audit --no-fund --loglevel=error || { echo "  npm install failed. Check your internet connection."; pause_and_exit 1; }
 fi
 echo "  [ok] Dependencies installed"
 

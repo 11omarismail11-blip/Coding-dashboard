@@ -1,12 +1,12 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { classifyTool, type AgentEvent, type AgentRequest, type ToolView } from "@/lib/agent-events";
+import type { AgentEvent, AgentRequest } from "@/lib/agent-events";
+import { claudeToolView, str, toolResultText, truncate } from "@/lib/server/claude-format";
 import { chatHome, detectClis, killTree, spawnCli } from "@/lib/server/cli";
 import { rejectIfNotLocal } from "@/lib/server/security";
 
 const SESSION_RE = /^[A-Za-z0-9-]{8,80}$/;
 const TOOL_NAME_RE = /^[A-Za-z0-9_]{1,40}$/;
-const MAX_OUT = 6000;
 
 const CHAT_SYSTEM =
   "You are in General Chat mode inside the Liquid Glass Command Center. There is no project folder: answer questions, write, brainstorm and explain directly in well-formatted Markdown. Do not try to read or modify files unless the user explicitly asks.";
@@ -18,44 +18,6 @@ export async function GET(req: Request) {
   return Response.json({ clis: await detectClis(force) });
 }
 
-function str(v: unknown): string {
-  return typeof v === "string" ? v : "";
-}
-
-function truncate(s: string, n = MAX_OUT) {
-  return s.length > n ? `${s.slice(0, n)}\n… (${s.length - n} more characters)` : s;
-}
-
-function lines(s: string, cap = 400) {
-  const all = s.replace(/\r\n/g, "\n").split("\n");
-  return all.length > cap ? [...all.slice(0, cap), `… (${all.length - cap} more lines)`] : all;
-}
-
-/** Turn a Claude Code tool_use block into something the UI can show. */
-function claudeToolView(name: string, input: Record<string, unknown>): ToolView {
-  const kind = classifyTool(name);
-  const file = str(input.file_path) || str(input.notebook_path) || str(input.path);
-  let target = file;
-  if (kind === "bash") target = str(input.command);
-  else if (kind === "search") target = [str(input.pattern), str(input.path) || str(input.glob)].filter(Boolean).join("  in  ");
-  else if (kind === "web") target = str(input.url) || str(input.query);
-  else if (kind === "task") target = str(input.description) || str(input.prompt).slice(0, 80);
-  else if (!target) target = truncate(JSON.stringify(input), 140);
-
-  const view: ToolView = { kind, label: name, target };
-  if (name === "Edit") view.diff = { removed: lines(str(input.old_string)), added: lines(str(input.new_string)) };
-  else if (name === "MultiEdit" && Array.isArray(input.edits)) {
-    const edits = input.edits as { old_string?: string; new_string?: string }[];
-    view.diff = { removed: edits.flatMap((e) => lines(e.old_string ?? "", 60)), added: edits.flatMap((e) => lines(e.new_string ?? "", 60)) };
-  } else if (name === "Write") view.diff = { removed: [], added: lines(str(input.content), 200) };
-  return view;
-}
-
-function toolResultText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map((c) => (c && typeof c === "object" && "text" in c ? String((c as { text: unknown }).text) : "")).join("\n");
-  return content == null ? "" : JSON.stringify(content);
-}
 
 const AUTH_RE = /(not logged in|please run \/login|run \/login|invalid api key|authentication[_ ]error|unauthori[sz]ed|\b401\b|oauth token|login required|not authenticated|credentials? (?:not found|expired|missing)|codex login)/i;
 const LIMIT_RE = /(usage limit|rate limit|\b429\b|quota exceeded|overloaded)/i;

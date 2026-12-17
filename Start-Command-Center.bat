@@ -26,7 +26,7 @@ if %errorlevel%==2 goto :port_busy
 REM --- 3. Install dependencies on first run -------------------------------
 if exist "node_modules\next\package.json" goto :deps_ok
 echo   Installing dependencies - first run only, takes 1 to 3 minutes...
-call npm install --no-audit --no-fund
+call npm install --no-audit --no-fund --loglevel=error
 if errorlevel 1 goto :install_failed
 :deps_ok
 echo   [ok] Dependencies installed

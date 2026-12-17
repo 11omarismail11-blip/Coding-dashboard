@@ -7,6 +7,7 @@ import { api, basename, type DirEntry, type FileRead } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { CodeBlock, langFromPath } from "./CodeBlock";
 import { Glass, cx, spring } from "./glass";
+import { RecentChats } from "./RecentChats";
 
 export function FileIcon({ name, size = 15 }: { name: string; size?: number }) {
   const n = basename(name);
@@ -120,8 +121,11 @@ function FileRow({ entry, depth }: { entry: DirEntry; depth: number }) {
 }
 
 export function Sidebar() {
-  const { projectPath, bumpFs, setFolderPickerOpen } = useSession();
+  const { projectPath, bumpFs, setFolderPickerOpen, workspace } = useSession();
   const [q, setQ] = useState("");
+  const [tabPref, setTabPref] = useState<"chats" | "files" | null>(null);
+  // General Chat has no folder, so it always shows chats; projects default to files.
+  const tab = workspace === "chat" ? "chats" : (tabPref ?? "files");
 
   return (
     <Glass
@@ -132,38 +136,67 @@ export function Sidebar() {
       transition={spring}
       className="flex h-full w-[280px] shrink-0 flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5">
-        <button type="button" onClick={() => setFolderPickerOpen(true)} className="min-w-0 text-left" title={projectPath ?? ""}>
-          <div className="text-[11px] font-medium uppercase tracking-wider text-ink/45">Explorer</div>
-          <div className="truncate text-[14px] font-semibold tracking-tight text-ink">{projectPath ? basename(projectPath) : "No folder"}</div>
-        </button>
-        <button type="button" title="Refresh" onClick={bumpFs} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink/50 transition hover:bg-ink/10 hover:text-ink">
-          <RefreshCw size={14} />
-        </button>
-      </div>
-      <div className="px-3 pb-2">
-        <div className="glass-chip flex items-center gap-2 px-2.5 py-1.5">
-          <Search size={13} className="text-ink/40" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter loaded files" className="w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-ink/35" />
-          {q && (
-            <button type="button" onClick={() => setQ("")} className="text-ink/40 hover:text-ink">
-              <X size={13} />
-            </button>
-          )}
+      <div className="px-3 pb-2 pt-3">
+        <div className="glass-chip grid grid-cols-2 p-0.5 text-[12.5px]" role="tablist" aria-label="Sidebar">
+          {(["chats", "files"] as const).map((t) => {
+            const disabled = t === "files" && workspace === "chat";
+            return (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                disabled={disabled}
+                onClick={() => setTabPref(t)}
+                title={disabled ? "Switch to Project mode to browse files" : undefined}
+                className={cx("relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition", tab === t ? "text-ink" : "text-ink/55 hover:text-ink", disabled && "cursor-not-allowed opacity-40 hover:text-ink/55")}
+              >
+                {tab === t && <motion.span layoutId="sidebar-tab" transition={spring} className="absolute inset-0 rounded-lg bg-ink/15" />}
+                <span className="relative">{t === "chats" ? "Chats" : "Files"}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
-      <div className="scroll-thin flex-1 overflow-y-auto px-2 pb-3">
-        {projectPath ? (
-          <DirChildren dir={projectPath} depth={0} filter={q} />
-        ) : (
-          <button type="button" onClick={() => setFolderPickerOpen(true)} className="mx-2 mt-4 w-[calc(100%-16px)] rounded-xl border border-dashed hairline px-3 py-6 text-center text-[12.5px] text-ink/55 hover:bg-ink/5">
-            Choose a folder to explore
-          </button>
-        )}
-      </div>
-      <div className="border-t hairline px-4 py-2.5 font-mono text-[10.5px] text-ink/40">
-        <div className="truncate" title={projectPath ?? ""}>{projectPath ?? "-"}</div>
-      </div>
+
+      {tab === "chats" ? (
+        <RecentChats onOpen={() => setTabPref("chats")} />
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2 px-4 pb-2">
+            <button type="button" onClick={() => setFolderPickerOpen(true)} className="min-w-0 text-left" title={projectPath ?? ""}>
+              <div className="text-[11px] font-medium uppercase tracking-wider text-ink/45">Explorer</div>
+              <div className="truncate text-[14px] font-semibold tracking-tight text-ink">{projectPath ? basename(projectPath) : "No folder"}</div>
+            </button>
+            <button type="button" title="Refresh" onClick={bumpFs} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink/50 transition hover:bg-ink/10 hover:text-ink">
+              <RefreshCw size={14} />
+            </button>
+          </div>
+          <div className="px-3 pb-2">
+            <div className="glass-chip flex items-center gap-2 px-2.5 py-1.5">
+              <Search size={13} className="text-ink/40" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter loaded files" className="w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-ink/35" />
+              {q && (
+                <button type="button" onClick={() => setQ("")} className="text-ink/40 hover:text-ink">
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            {projectPath ? (
+              <DirChildren dir={projectPath} depth={0} filter={q} />
+            ) : (
+              <button type="button" onClick={() => setFolderPickerOpen(true)} className="mx-2 mt-4 w-[calc(100%-16px)] rounded-xl border border-dashed hairline px-3 py-6 text-center text-[12.5px] text-ink/55 hover:bg-ink/5">
+                Choose a folder to explore
+              </button>
+            )}
+          </div>
+          <div className="border-t hairline px-4 py-2.5 font-mono text-[10.5px] text-ink/40">
+            <div className="truncate" title={projectPath ?? ""}>{projectPath ?? "-"}</div>
+          </div>
+        </>
+      )}
     </Glass>
   );
 }
