@@ -1,138 +1,138 @@
-# Liquid Glass Command Center
+# 🫧 Liquid Glass Command Center
 
-A beautiful, Apple-style **liquid glass** app for chatting with and building software using **Claude Code** and **Codex**, right on your own computer.
+A beautiful, Apple-style **liquid glass** app for chatting with AI and building software with **Claude Code** or **Codex**, running right on your own computer.
 
-- 💬 **General Chat** works like the Claude or ChatGPT website: ask questions, write, brainstorm. No folder needed.
-- 📁 **Project Workspace** points the AI at a real folder on your computer. It can read your files, create new ones, edit code, run commands and build whole apps, and you watch every step live.
-- 🫧 **Real WebGL liquid glass** with light refraction, rainbow edge fringing, curved 3D bevels and highlights, all adjustable live in the **Glass Studio**.
-
-Everything runs locally on your machine. Your files never leave your computer except through the AI tool you choose (Claude Code or Codex), just like using them in a terminal.
+- 💬 **Chat**: ask anything, like the Claude or ChatGPT website.
+- 📁 **Project**: point the AI at a folder and it can create files, edit code, run commands and build whole apps while you watch.
+- 🎨 **Glass Studio**: real WebGL glass that bends light. Tweak it live, pick a wallpaper, or use your own photo or video.
 
 ---
 
-## Step 1: Download from GitHub
+## ⚡ Quick start (about 10 minutes, one time only)
 
-1. On this project's GitHub page, click the green **`<> Code`** button.
-2. Click **Download ZIP**.
-3. Find the ZIP in your **Downloads** folder and **unzip it**:
-   - **Mac:** double-click the ZIP.
+| # | Do this | Mac 🍎 | Windows 🪟 |
+|---|---|---|---|
+| 1 | **Download** | Green **`<> Code`** button above → **Download ZIP** → double-click the ZIP | Green **`<> Code`** button above → **Download ZIP** → right-click it → **Extract All** |
+| 2 | **Install Node.js** | Get the **LTS** version from [nodejs.org](https://nodejs.org) | Get the **LTS** version from [nodejs.org](https://nodejs.org) |
+| 3 | **Install and sign in to Claude Code** | In **Terminal**: `npm install -g @anthropic-ai/claude-code`, then `claude` | In **PowerShell**: `npm install -g @anthropic-ai/claude-code`, then `claude` |
+| 4 | **Start the app** | Double-click **`Start-Command-Center.command`** | Double-click **`Start-Command-Center.bat`** |
+
+The app opens in your browser at **http://localhost:3000**. 🎉
+
+The first start takes **2–4 minutes** while it sets itself up. After that it starts in seconds.
+
+---
+
+## 📖 Step by step
+
+### Step 1: Download and unzip
+
+1. Near the top of this page, click the green **`<> Code`** button, then **Download ZIP**.
+2. Open your **Downloads** folder and unzip it:
+   - **Mac:** double-click the ZIP file.
    - **Windows:** right-click the ZIP → **Extract All…** → **Extract**.
-4. Move the unzipped folder somewhere handy, like your Desktop or Documents.
+3. Move the unzipped folder somewhere easy to find, like your **Desktop** or **Documents**.
 
-> ⚠️ **Windows:** run the app from the *extracted* folder, not from inside the ZIP.
+> ⚠️ **Windows:** open the *extracted* folder. Starting the app from inside the ZIP won't work.
 
----
+### Step 2: Install Node.js
 
-## Step 2: Quick prerequisites (one time only)
+Node.js is the free engine that runs the app.
 
-### a) Install Node.js
+1. Go to **[nodejs.org](https://nodejs.org)** and download the **LTS** version.
+2. Open the installer and click **Next / Continue** through it. The default options are fine.
 
-Download the **LTS** version from **[nodejs.org](https://nodejs.org)** and install it with the default options.
+*Mac with Homebrew? You can run `brew install node` instead.*
 
-Mac users with Homebrew can run `brew install node` instead.
+### Step 3: Sign in to an AI (Claude Code or Codex)
 
-### b) Install and sign in to at least one AI tool
+You need **at least one**. Claude Code needs a Claude Pro or Max plan, or an Anthropic API account. Codex needs a ChatGPT plan.
 
-You need **Claude Code** *or* **Codex** (or both). Open **Terminal** (Mac) or **PowerShell** (Windows) and run:
+1. Open the terminal app:
+   - **Mac:** press `⌘ Space`, type **Terminal**, press Enter.
+   - **Windows:** press the Start button, type **PowerShell**, press Enter.
+2. Copy and paste this line, then press Enter:
 
-**Claude Code** (needs a Claude Pro/Max plan or an Anthropic API account):
+   ```
+   npm install -g @anthropic-ai/claude-code
+   ```
 
-```bash
-npm install -g @anthropic-ai/claude-code
-claude
+3. Type `claude` and press Enter. A browser window opens. **Log in and approve.**
+4. When Claude says hello in the terminal, type `/exit` and press Enter. You're done with the terminal for good.
+
+<details>
+<summary><b>Prefer Codex (ChatGPT)?</b> Click here.</summary>
+
 ```
-
-Running `claude` the first time opens a sign-in in your browser. Finish it, then type `/exit` to leave.
-
-**Codex** (needs a ChatGPT plan or an OpenAI API key):
-
-```bash
 npm install -g @openai/codex
 codex login
 ```
 
-That's it. You never need to touch the terminal again.
+</details>
+
+### Step 4: Start the app
+
+**🍎 Mac:** double-click **`Start-Command-Center.command`**.
+
+If your Mac blocks it ("unidentified developer" or "can't be opened"):
+
+- **Right-click** the file → **Open** → **Open**. You only need to do this the first time.
+- Still blocked? Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+- Last resort: open **Terminal**, type `bash ` (with a space after it), drag the file into the window, and press Enter.
+
+**🪟 Windows:** double-click **`Start-Command-Center.bat`**.
+
+If you see "Windows protected your PC", click **More info** → **Run anyway**. You only need to do this the first time.
+
+> 💡 A small terminal window stays open while the app runs. **Keep it open.** Closing it turns the app off. To start again later, just double-click the same file.
 
 ---
 
-## Step 3: Launch on Mac 🍎
-
-Double-click **`Start-Command-Center.command`**.
-
-The first launch installs everything and builds the app, which takes **2–4 minutes**. After that it starts in seconds. Your browser opens at **http://localhost:3000** automatically.
-
-**If macOS says it's from an "unidentified developer" or "can't be opened":**
-
-- **Right-click** (or Control-click) `Start-Command-Center.command` → **Open** → **Open**. You only need to do this once.
-- If it says you **don't have permission** or nothing happens, open **Terminal**, type `chmod +x ` (with a space after it), drag the file into the Terminal window, and press **Enter**. Then double-click it again.
-- Still stuck? In Terminal, type `bash ` (with a space), drag the file in, and press **Enter**. This always works.
-
-Keep the Terminal window open while you use the app. Closing it stops the app.
-
----
-
-## Step 4: Launch on Windows 🪟
-
-Double-click **`Start-Command-Center.bat`**.
-
-The first launch installs everything and builds the app, which takes **2–4 minutes**. After that it starts in seconds. Your browser opens at **http://localhost:3000** automatically.
-
-**If Windows shows "Windows protected your PC":** click **More info** → **Run anyway**. You only need to do this once.
-
-Keep the black window open while you use the app. Closing it stops the app.
-
----
-
-## Using it
+## 🧭 How to use it
 
 | Where | What it does |
-| --- | --- |
-| **Top bar: Chat / Project** | Switch between general chat and working inside a folder. |
-| **Top bar: Claude Code / Codex** | Pick which AI to use. A green dot means it's installed and ready. |
-| **Top bar: folder button** | Open any folder on your computer (browse, or paste a path). |
-| **Top bar: + New** | Create a brand-new empty project folder and start building, e.g. *"Build me a to-do app"*. |
-| **Top bar: Studio** | Glass Studio: presets, optical sliders, wallpapers, your own image or video background. |
-| **Left panel** | Your project's real files. Click to preview, 📎 to attach a file to your message. |
-| **Prompt bar: modes** (Project only) | 🛡 **Default** asks before edits and commands · 📋 **Plan** only plans, never edits · ⚡ **Auto-Accept** builds freely, editing files and running commands without asking. |
-| **Ctrl + K** (⌘ + K on Mac) | Command palette for everything. |
+|---|---|
+| **Chat / Project** (top left) | Switch between talking freely and working inside a folder. |
+| **Claude Code / Codex** | Choose your AI. A 🟢 green dot means it's ready. |
+| **Open folder…** | Pick any folder on your computer to work in. |
+| **+ New** | Make a fresh, empty project folder, then ask: *"Build me a to-do app."* |
+| **Studio** (top right) | Change the glass look, presets, wallpaper, or upload your own image or video. |
+| **Left panel** | Your project's files. Click one to preview it, or 📎 to attach it to your message. |
+| **Ctrl + K** (⌘ + K on Mac) | Search every command. |
 
-When the AI wants to do something that needs permission in **Default** mode, you'll see an **Approve & continue** button.
+**In Project mode you choose how much freedom the AI gets** (buttons in the message bar):
 
-### Glass Studio
-
-- **Presets:** Clear Crystal, Apple Frosted, Prism Edge, Smoked Glass, Dome Lens.
-- **Optics:** blur, refraction, chromatic aberration, bevel depth, edge highlight, specular, fresnel, corner radius, plus a Pill or Dome bevel.
-- **Wallpapers:** 7 animated high-contrast designs, or **your own 4K image or looping MP4 video**.
-- Your settings are saved automatically in your browser. Export and import them as a file under *Advanced*.
-
-> 💡 Liquid glass looks best over bold, colourful backgrounds, because the bending light and coloured edges really pop.
+- 🛡 **Default**: asks before changing files or running commands. You click **Approve & continue**.
+- 📋 **Plan**: only thinks and plans. It never changes anything.
+- ⚡ **Auto-Accept**: builds freely without asking. Great for new projects.
 
 ---
 
-## Troubleshooting
+## 🆘 Something not working?
 
-| Problem | Fix |
-| --- | --- |
-| **"Claude Code isn't signed in"** | Open Terminal or PowerShell, run `claude`, and finish the sign-in. Then send your message again. |
-| **"Codex isn't signed in"** | Run `codex login` in Terminal or PowerShell. |
-| **Claude Code / Codex shows a grey dot** | It isn't installed or can't be found. Install it (Step 2b), then close and reopen the launcher. |
-| **"Port 3000 is being used by another program"** | Close other dev servers or apps using port 3000, or restart your computer. |
-| **Glass looks flat or blurry instead of refracting** | Your browser may have WebGL turned off. Use an up-to-date Chrome, Edge, Safari or Firefox. You can also pick **CSS Blur** in *Studio → Advanced*. |
-| **Something looks stuck** | Close the launcher window and double-click it again. |
-
----
-
-## Safety notes
-
-- The app only listens on your own computer (`127.0.0.1`). Other devices on your Wi-Fi **can't** reach it, and other websites can't talk to it.
-- In **Project** mode the AI works inside the folder you chose. In **Auto-Accept** mode it can run commands without asking, so use it on projects you're happy for it to change.
+| What you see | What to do |
+|---|---|
+| "**Node.js is not installed**" | Do Step 2, then double-click the launcher again. |
+| "**Claude Code isn't signed in**" | Do Step 3 (type `claude` in Terminal or PowerShell and log in). |
+| Claude Code has a ⚪ grey dot | It isn't installed. Do Step 3, then close and reopen the app. |
+| "**Port 3000 is being used**" | Another program is using it. Restart your computer and try again. |
+| The glass looks flat | Use an up-to-date Chrome, Edge, Safari or Firefox. |
+| Anything else | Close the terminal window and double-click the launcher again. |
 
 ---
 
-## For developers
+## 🔒 Is it safe?
+
+- The app runs **only on your computer**. Other people on your Wi-Fi can't open it, and websites can't talk to it.
+- In **Project** mode the AI works in the folder you choose. Use **Auto-Accept** only for projects you're happy for it to change.
+
+---
+
+<details>
+<summary><b>For developers</b></summary>
 
 ```bash
-npm install          # installs deps (install scripts are disabled via .npmrc)
+npm install          # install scripts are disabled via .npmrc
 npm run dev          # dev server on http://127.0.0.1:3000
 npm run build        # production build
 npm start            # serve the production build
@@ -140,19 +140,10 @@ npm run lint         # ESLint
 npm run typecheck    # TypeScript
 ```
 
-Built with Next.js (App Router), React, Tailwind CSS, Framer Motion, Lucide icons and [`@ybouane/liquidglass`](https://github.com/ybouane/liquidglass).
+Built with Next.js (App Router), React, Tailwind CSS, Framer Motion, Lucide and [`@ybouane/liquidglass`](https://github.com/ybouane/liquidglass).
 
-- `src/app/api/files`: local file browsing, file reading and new-folder creation.
+- `src/app/api/files`: local file browsing, reading and new-folder creation.
 - `src/app/api/agent`: spawns `claude` or `codex` and streams normalised events (text, tool calls, diffs, permission prompts).
-- `src/components/liquid`: the WebGL layer. Empty glass "plates" track each UI panel, so streaming chat never forces the shader to re-capture the DOM.
+- `src/components/liquid`: the WebGL layer. Empty glass "plates" track each UI panel, so streaming chat never forces the shader to re-capture the page.
 
-### Publishing this repo with Git (keeps the Mac launcher executable)
-
-```bash
-git init
-git add .
-git update-index --chmod=+x Start-Command-Center.command
-git commit -m "Liquid Glass Command Center"
-```
-
-Then push to a new GitHub repository. If you upload files through GitHub's website instead, Mac users may need the `chmod +x` tip from Step 3.
+</details>
