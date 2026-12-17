@@ -1,0 +1,97 @@
+"use client";
+
+import type { AgentEvent, AgentRequest } from "./agent-events";
+
+const HEADERS = { "x-lgcc-client": "1" };
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  size: number | null;
+  mtime: number | null;
+  hidden: boolean;
+}
+export interface DirListing {
+  path: string;
+  name: string;
+  parent: string | null;
+  entries: DirEntry[];
+  truncated: boolean;
+}
+export interface FileRead {
+  path: string;
+  size: number;
+  truncated: boolean;
+  binary: boolean;
+  content: string;
+}
+export interface HomeInfo {
+  home: string;
+  links: { label: string; path: string }[];
+  drives: string[];
+  projects: string;
+}
+export interface CliInfo {
+  id: "claude" | "codex";
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { headers: HEADERS, cache: "no-store" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${res.status})`);
+  return data as T;
+}
+
+export const api = {
+  home: () => getJson<HomeInfo>("/api/files?home=1"),
+  list: (p: string, hidden = false) => getJson<DirListing>(`/api/files?path=${encodeURIComponent(p)}${hidden ? "&hidden=1" : ""}`),
+  read: (p: string) => getJson<FileRead>(`/api/files?read=1&path=${encodeURIComponent(p)}`),
+  mkdir: async (name: string, parent?: string) => {
+    const res = await fetch("/api/files", { method: "POST", headers: { ...HEADERS, "content-type": "application/json" }, body: JSON.stringify({ name, parent }) });
+    const data = (await res.json().catch(() => ({}))) as { path?: string; error?: string };
+    if (!res.ok || !data.path) throw new Error(data.error ?? `Couldn't create folder (${res.status})`);
+    return data.path;
+  },
+  clis: (refresh = false) => getJson<{ clis: Record<"claude" | "codex", CliInfo> }>(`/api/agent${refresh ? "?refresh=1" : ""}`),
+};
+
+/** POST to /api/agent and yield normalised events as they stream in. */
+export async function* streamAgent(body: AgentRequest, signal: AbortSignal): AsyncGenerator<AgentEvent> {
+  const res = await fetch("/api/agent", {
+    method: "POST",
+    headers: { ...HEADERS, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    yield { t: "error", message: (data as { error?: string }).error ?? `Agent request failed (${res.status})` };
+    yield { t: "done", code: null };
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      try {
+        yield JSON.parse(line) as AgentEvent;
+      } catch {
+        /* partial or junk line */
+      }
+    }
+  }
+}
+
+export const basename = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
