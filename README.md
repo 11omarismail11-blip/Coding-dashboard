@@ -6,62 +6,53 @@ A beautiful, Apple-style **liquid glass** app for chatting with AI and building 
 - 📁 **Project**: point the AI at a folder and it can create files, edit code, run commands and build whole apps while you watch.
 - 🎨 **Glass Studio**: real WebGL glass that bends light. Tweak it live, pick a wallpaper, or use your own photo or video.
 
----
+## 👉 Pick your computer
 
-## ⚡ Quick start (about 10 minutes, one time only)
+### [🍎 I have a Mac](#-mac-instructions) · [🪟 I have Windows](#-windows-instructions)
 
-| # | Do this | Mac 🍎 | Windows 🪟 |
-|---|---|---|---|
-| 1 | **Download** | Green **`<> Code`** button above → **Download ZIP** → double-click the ZIP | Green **`<> Code`** button above → **Download ZIP** → right-click it → **Extract All** |
-| 2 | **Install Node.js** | Get the **LTS** version from [nodejs.org](https://nodejs.org) | Get the **LTS** version from [nodejs.org](https://nodejs.org) |
-| 3 | **Install and sign in to Claude Code** | In **Terminal**: `npm install -g @anthropic-ai/claude-code`, then `claude` | In **PowerShell**: `npm install -g @anthropic-ai/claude-code`, then `claude` |
-| 4 | **Start the app** | Double-click **`Start-Command-Center.command`** | Double-click **`Start-Command-Center.bat`** |
-
-The app opens in your browser at **http://localhost:3000**. 🎉
-
-The first start takes **2–4 minutes** while it sets itself up. After that it starts in seconds.
+Setup takes about **10 minutes, one time only**. After that, starting the app is one double-click.
 
 ---
 
-## 📖 Step by step
+## 🍎 Mac instructions
 
-### Step 1: Download and unzip
+### Step 1: Download the app
 
-1. Near the top of this page, click the green **`<> Code`** button, then **Download ZIP**.
-2. Open your **Downloads** folder and unzip it:
-   - **Mac:** double-click the ZIP file.
-   - **Windows:** right-click the ZIP → **Extract All…** → **Extract**.
-3. Move the unzipped folder somewhere easy to find, like your **Desktop** or **Documents**.
+1. Near the top of this page, click the green **`<> Code`** button.
+2. Click **Download ZIP**.
+3. Open your **Downloads** folder (in Finder, or the Dock) and **double-click the ZIP**. A folder named `liquid-glass-command-center-main` appears.
+4. Drag that folder to your **Desktop** or **Documents** so it's easy to find.
 
-> ⚠️ **Windows:** open the *extracted* folder. Starting the app from inside the ZIP won't work.
+### Step 2: Install Node.js (the engine that runs the app)
 
-### Step 2: Install Node.js
+1. Go to **[nodejs.org](https://nodejs.org)** and click the big **LTS** download button.
+2. Open the downloaded `.pkg` file and click **Continue** through the installer, then **Install**. Enter your Mac password if asked.
 
-Node.js is the free engine that runs the app.
+*Have Homebrew? You can run `brew install node` in Terminal instead.*
 
-1. Go to **[nodejs.org](https://nodejs.org)** and download the **LTS** version.
-2. Open the installer and click **Next / Continue** through it. The default options are fine.
+### Step 3: Install and sign in to Claude Code
 
-*Mac with Homebrew? You can run `brew install node` instead.*
+You need a Claude Pro or Max plan, or an Anthropic API account.
 
-### Step 3: Sign in to an AI (Claude Code or Codex)
-
-You need **at least one**. Claude Code needs a Claude Pro or Max plan, or an Anthropic API account. Codex needs a ChatGPT plan.
-
-1. Open the terminal app:
-   - **Mac:** press `⌘ Space`, type **Terminal**, press Enter.
-   - **Windows:** press the Start button, type **PowerShell**, press Enter.
-2. Copy and paste this line, then press Enter:
+1. Press **`⌘ Command` + `Space`**, type **Terminal**, and press **Enter**.
+2. Copy this line, paste it into Terminal (`⌘ V`), and press **Enter**:
 
    ```
    npm install -g @anthropic-ai/claude-code
    ```
 
-3. Type `claude` and press Enter. A browser window opens. **Log in and approve.**
-4. When Claude says hello in the terminal, type `/exit` and press Enter. You're done with the terminal for good.
+   > If you see **"permission denied"** or **EACCES**, run this instead and enter your Mac password. Nothing shows while you type the password; that's normal.
+   > ```
+   > sudo npm install -g @anthropic-ai/claude-code
+   > ```
+
+3. Type `claude` and press **Enter**. Your browser opens. **Log in and approve.**
+4. When Claude greets you in Terminal, type `/exit` and press **Enter**. You can close Terminal now.
 
 <details>
-<summary><b>Prefer Codex (ChatGPT)?</b> Click here.</summary>
+<summary><b>Using Codex (ChatGPT) instead?</b> Click here.</summary>
+
+In Terminal, run these one at a time:
 
 ```
 npm install -g @openai/codex
@@ -72,19 +63,82 @@ codex login
 
 ### Step 4: Start the app
 
-**🍎 Mac:** double-click **`Start-Command-Center.command`**.
+1. Open the app folder from Step 1.
+2. **Double-click `Start-Command-Center.command`.**
 
-If your Mac blocks it ("unidentified developer" or "can't be opened"):
+**The first time, your Mac will probably block it.** That's normal for apps that don't come from the App Store. Here's how to allow it:
 
-- **Right-click** the file → **Open** → **Open**. You only need to do this the first time.
-- Still blocked? Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
-- Last resort: open **Terminal**, type `bash ` (with a space after it), drag the file into the window, and press Enter.
+1. **Right-click** (or Control-click) `Start-Command-Center.command` → choose **Open** → click **Open** again.
+2. If there's no Open button: go to  **Apple menu → System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the message about `Start-Command-Center.command`. Then double-click the file again.
+3. Still not opening? Open **Terminal**, type `bash ` (with a space after it), **drag the file into the Terminal window**, and press **Enter**.
 
-**🪟 Windows:** double-click **`Start-Command-Center.bat`**.
+A Terminal window opens and sets everything up. **The first time takes 2–4 minutes.** Then your browser opens the app at **http://localhost:3000**. 🎉
 
-If you see "Windows protected your PC", click **More info** → **Run anyway**. You only need to do this the first time.
+> 💡 **Keep the Terminal window open** while you use the app. Closing it turns the app off.
+> **Next time:** just double-click `Start-Command-Center.command`. It starts in seconds.
 
-> 💡 A small terminal window stays open while the app runs. **Keep it open.** Closing it turns the app off. To start again later, just double-click the same file.
+---
+
+## 🪟 Windows instructions
+
+### Step 1: Download the app
+
+1. Near the top of this page, click the green **`<> Code`** button.
+2. Click **Download ZIP**.
+3. Open your **Downloads** folder, **right-click** the ZIP file → **Extract All…** → **Extract**.
+4. A folder named `liquid-glass-command-center-main` opens. Move it to your **Desktop** or **Documents** if you like.
+
+> ⚠️ Make sure you **extract** the ZIP. Double-clicking the launcher while it's still inside the ZIP won't work.
+
+### Step 2: Install Node.js (the engine that runs the app)
+
+1. Go to **[nodejs.org](https://nodejs.org)** and click the big **LTS** download button.
+2. Open the downloaded `.msi` file and click **Next** through the installer, keeping the default options, then **Install**. Click **Yes** if Windows asks for permission.
+
+### Step 3: Install and sign in to Claude Code
+
+You need a Claude Pro or Max plan, or an Anthropic API account.
+
+1. Click the **Start** button, type **PowerShell**, and press **Enter**.
+2. Copy this line, paste it into PowerShell (right-click or `Ctrl V`), and press **Enter**:
+
+   ```
+   npm install -g @anthropic-ai/claude-code
+   ```
+
+   > If you see **"npm is not recognized"**, close PowerShell, open it again, and retry. It needs a fresh window after installing Node.js. If it still fails, restart your computer.
+   >
+   > If you see a red error mentioning **"running scripts is disabled"**, run this once, type **Y**, press Enter, then try again:
+   > ```
+   > Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   > ```
+
+3. Type `claude` and press **Enter**. Your browser opens. **Log in and approve.**
+4. When Claude greets you in PowerShell, type `/exit` and press **Enter**. You can close PowerShell now.
+
+<details>
+<summary><b>Using Codex (ChatGPT) instead?</b> Click here.</summary>
+
+In PowerShell, run these one at a time:
+
+```
+npm install -g @openai/codex
+codex login
+```
+
+</details>
+
+### Step 4: Start the app
+
+1. Open the app folder from Step 1.
+2. **Double-click `Start-Command-Center.bat`.**
+
+If a blue box says **"Windows protected your PC"**, click **More info** → **Run anyway**. You only need to do this once.
+
+A black window opens and sets everything up. **The first time takes 2–4 minutes.** Then your browser opens the app at **http://localhost:3000**. 🎉
+
+> 💡 **Keep the black window open** while you use the app. Closing it turns the app off.
+> **Next time:** just double-click `Start-Command-Center.bat`. It starts in seconds.
 
 ---
 
@@ -113,11 +167,11 @@ If you see "Windows protected your PC", click **More info** → **Run anyway**. 
 | What you see | What to do |
 |---|---|
 | "**Node.js is not installed**" | Do Step 2, then double-click the launcher again. |
-| "**Claude Code isn't signed in**" | Do Step 3 (type `claude` in Terminal or PowerShell and log in). |
-| Claude Code has a ⚪ grey dot | It isn't installed. Do Step 3, then close and reopen the app. |
+| "**Claude Code isn't signed in**" | Do Step 3: run `claude` in Terminal (Mac) or PowerShell (Windows) and log in. |
+| Claude Code has a ⚪ grey dot | It isn't installed. Do Step 3, then close the launcher window and start it again. |
 | "**Port 3000 is being used**" | Another program is using it. Restart your computer and try again. |
 | The glass looks flat | Use an up-to-date Chrome, Edge, Safari or Firefox. |
-| Anything else | Close the terminal window and double-click the launcher again. |
+| Anything else | Close the launcher window and double-click the launcher again. |
 
 ---
 
