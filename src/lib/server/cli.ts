@@ -1,5 +1,5 @@
 import "server-only";
-import { spawn, execFile, type ChildProcess } from "node:child_process";
+import { spawn, execFile, execFileSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -88,7 +88,34 @@ export function chatHome(): string {
 }
 
 /** Spawn a CLI with fixed, non-user-controlled argv; the prompt itself always goes through stdin. */
+/** Every agent process we started, so stopping the app never leaves orphans behind. */
+const liveChildren = new Set<ChildProcess>();
+
+function track(child: ChildProcess): ChildProcess {
+  liveChildren.add(child);
+  child.once("exit", () => liveChildren.delete(child));
+  return child;
+}
+
+/** Synchronously kill every running agent (used right before the server exits). */
+export function killAllChildren() {
+  for (const child of liveChildren) {
+    if (child.exitCode !== null || !child.pid) continue;
+    try {
+      if (IS_WIN) execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      else process.kill(-child.pid, "SIGTERM");
+    } catch {
+      /* already gone */
+    }
+  }
+  liveChildren.clear();
+}
+
 export function spawnCli(exe: string, args: string[], cwd: string): ChildProcess {
+  return track(spawnRaw(exe, args, cwd));
+}
+
+function spawnRaw(exe: string, args: string[], cwd: string): ChildProcess {
   if (needsShell(exe)) {
     // .cmd shims need cmd.exe. Args are flags/ids we construct (validated), never prompt text.
     const line = [`"${exe}"`, ...args.map((a) => (/^[\w.:=@/\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '""')}"`))].join(" ");

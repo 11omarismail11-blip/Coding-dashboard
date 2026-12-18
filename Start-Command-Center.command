@@ -4,6 +4,15 @@
 # 1. Run from this script's own folder, wherever it was unzipped.
 cd "$(dirname "$0")" || exit 1
 
+# --background: start with no window (Start-in-Background.command). --quiet: no browser, no prompts (login item).
+BG=""; QUIET=""
+for arg in "$@"; do
+  case "$arg" in
+    --background) BG=1 ;;
+    --quiet) QUIET=1 ;;
+  esac
+done
+
 # Finder-launched scripts get a minimal PATH, so add the usual Node/CLI install locations.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.volta/bin:$HOME/.npm-global/bin:$PATH"
 if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; fi
@@ -16,7 +25,7 @@ echo ""
 
 pause_and_exit() {
   echo ""
-  read -r -p "  Press Enter to close this window..." _
+  [ -z "$QUIET" ] && read -r -p "  Press Enter to close this window..." _
   exit "${1:-1}"
 }
 
@@ -42,7 +51,7 @@ echo "  [ok] Node.js v$NODE_MAJOR found"
 # Already running? Just open it.
 if curl -s --max-time 2 http://127.0.0.1:3000 | grep -q "Command Center"; then
   echo "  Already running - opening your browser."
-  open "http://localhost:3000"
+  [ -z "$QUIET" ] && open "http://localhost:3000"
   exit 0
 fi
 if curl -s -o /dev/null --max-time 2 http://127.0.0.1:3000; then
@@ -63,6 +72,27 @@ if [ ! -f .next/BUILD_ID ] || [ -n "$(find src package.json next.config.ts -type
   npm run build || { echo "  The build failed. Please send the error above to whoever shared this app."; pause_and_exit 1; }
 fi
 echo "  [ok] App built"
+
+# 4a. Background mode: start detached, wait until it answers, then leave.
+if [ -n "$BG" ]; then
+  mkdir -p .lgcc
+  echo ""
+  echo "  Starting in the background..."
+  LGCC_BACKGROUND=1 nohup node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000 > .lgcc/server.log 2> .lgcc/server-error.log < /dev/null &
+  echo $! > .lgcc/server.pid
+  disown 2>/dev/null
+  for _ in $(seq 1 90); do
+    if curl -s -o /dev/null --max-time 2 http://127.0.0.1:3000; then
+      echo "  [ok] Running in the background at http://localhost:3000"
+      echo "  You can close this window. To stop the app, click the power button at the top right of the app."
+      [ -z "$QUIET" ] && open "http://localhost:3000"
+      exit 0
+    fi
+    sleep 1
+  done
+  echo "  The app didn't start. Details are in .lgcc/server-error.log"
+  pause_and_exit 1
+fi
 
 # 4. Start the server and open the browser as soon as it answers.
 echo ""

@@ -8,6 +8,7 @@ import { basename } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useSettings } from "@/lib/settings";
 import { Glass, IconButton, StatusDot, cx, spring } from "./glass";
+import { PowerMenu } from "./PowerMenu";
 
 export function AgentGlyph({ id, size = 16 }: { id: AgentId; size?: number }) {
   const color = AGENTS.find((a) => a.id === id)!.color;
@@ -178,6 +179,7 @@ export function Dock() {
       <IconButton title={s.bentoOpen ? "Hide session panel" : "Show session panel (stats, notes, workflows)"} active={s.bentoOpen && !s.studioOpen} onClick={() => { s.setStudioOpen(false); s.setBentoOpen((v) => !v); }}>
         <PanelRight size={16} />
       </IconButton>
+      <PowerMenu />
       <motion.button
         type="button"
         whileTap={{ scale: 0.96 }}

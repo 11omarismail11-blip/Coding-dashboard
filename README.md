@@ -22,6 +22,7 @@ A beautiful, Apple-style **liquid glass** app for chatting with AI and building 
 - 🕘 **Recent chats**: every Claude Code conversation you've had, from this app or the terminal, listed in the sidebar. Click one to pick up exactly where you left off.
 - 🌐 **Your Claude.ai chats too**: import your conversations from the Claude website or app and continue any of them here ([how](#-bring-in-your-claudeai-chats)).
 - 📁 **Project**: point the AI at a folder and it can create files, edit code, run commands and build whole apps while you watch.
+- 🌙 **Runs in the background**: no window to keep open, and it can start by itself when you log in ([how](#-run-it-in-the-background)).
 - 🎨 **Glass Studio**: real WebGL glass that bends light. Tweak it live, pick a wallpaper, or use your own photo or video.
 
 ---
@@ -87,6 +88,7 @@ codex login
 A Terminal window opens and sets everything up. **The first time takes 2–4 minutes.** Then your browser opens the app at **http://localhost:3000**. 🎉
 
 > 💡 **Keep the Terminal window open** while you use the app. Closing it turns the app off.
+> **Don't want a window?** Use `Start-in-Background.command` instead ([more](#-run-it-in-the-background)).
 > **Next time:** just double-click `Start-Command-Center.command`. It starts in seconds.
 
 ---
@@ -150,6 +152,7 @@ If a blue box says **"Windows protected your PC"**, click **More info** → **Ru
 A black window opens and sets everything up. **The first time takes 2–4 minutes.** Then your browser opens the app at **http://localhost:3000**. 🎉
 
 > 💡 **Keep the black window open** while you use the app. Closing it turns the app off.
+> **Don't want a window?** Use `Start-in-Background.bat` instead ([more](#-run-it-in-the-background)).
 > **Next time:** just double-click `Start-Command-Center.bat`. It starts in seconds.
 
 ---
@@ -175,6 +178,24 @@ A black window opens and sets everything up. **The first time takes 2–4 minute
 
 ---
 
+## 🌙 Run it in the background
+
+Don't want a window to keep open? Start the app with **`Start-in-Background`** instead:
+
+- 🍎 **Mac:** double-click **`Start-in-Background.command`** (the first time, right-click → **Open**, like in Step 4).
+- 🪟 **Windows:** double-click **`Start-in-Background.bat`**.
+
+It opens your browser and runs quietly with no window. Close the browser whenever you like; the app keeps running at **http://localhost:3000**, so you can bookmark it.
+
+Click the **⏻ power button** at the top right of the app to:
+
+- **Start when I log in**: turn this on and the app starts by itself every time you log in. Just open your bookmark.
+- **Stop Command Center**: turns it off and frees its memory (about 150–300 MB). Start it again with `Start-in-Background` whenever you want.
+
+> 💡 Moved the app folder? Open the power menu and click **Start when I log in** again to point it at the new place.
+
+---
+
 ## 🌐 Bring in your Claude.ai chats
 
 Chats from the Claude website and app are stored on Anthropic's servers, so you bring them in with Claude's official export:
@@ -194,7 +215,8 @@ Your chats appear with a 🌐 **Claude.ai** label. Click one to read it, then ty
 | Claude Code has a ⚪ grey dot | It isn't installed. Do Step 3, then close the launcher window and start it again. |
 | "**Port 3000 is being used**" | Another program is using it. Restart your computer and try again. |
 | The glass looks flat | Use an up-to-date Chrome, Edge, Safari or Firefox. |
-| Anything else | Close the launcher window and double-click the launcher again. |
+| "**Can't reach the Command Center**" | The app isn't running (maybe your computer restarted). Double-click `Start-in-Background` or `Start-Command-Center`, then reload the page. |
+| Anything else | Stop the app (⏻ power button, or close the launcher window) and start it again. |
 
 ---
 
