@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { AlertTriangle, Folder, Loader2, MessageCircle, Plus, RefreshCw, Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Folder, Globe, Loader2, MessageCircle, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, basename } from "@/lib/api";
 import type { SessionSummary } from "@/lib/history-types";
 import { useSession } from "@/lib/session";
@@ -28,7 +28,11 @@ function timeLabel(ts: number, now: number): string {
 }
 
 export function RecentChats({ onOpen }: { onOpen?: () => void }) {
-  const { historyVersion, activeSessionId, loadingSessionId, openSession, clear, workspace, projectPath, streaming } = useSession();
+  const { historyVersion, activeSessionId, loadingSessionId, openSession, clear, workspace, projectPath, streaming, showToast } = useSession();
+  const [source, setSource] = useState<"all" | "code" | "claude-ai">("all");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -57,11 +61,40 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
     const needle = q.trim().toLowerCase();
     const here = projectPath?.toLowerCase();
     return sessions.filter((s) => {
+      if (source !== "all" && s.source !== source) return false;
       if (scope === "here" && workspace === "project" && (!here || s.cwd?.toLowerCase() !== here)) return false;
       if (!needle) return true;
       return `${s.title} ${s.preview} ${s.cwd ?? ""}`.toLowerCase().includes(needle);
     });
-  }, [sessions, q, scope, workspace, projectPath]);
+  }, [sessions, q, source, scope, workspace, projectPath]);
+  const webCount = useMemo(() => sessions?.filter((s) => s.source === "claude-ai").length ?? 0, [sessions]);
+
+  const onImport = async (file: File) => {
+    setImporting(true);
+    try {
+      const r = await api.importClaudeAi(file);
+      showToast(`Imported ${r.imported} Claude.ai chat${r.imported === 1 ? "" : "s"}`);
+      setImportOpen(false);
+      setSource("claude-ai");
+      setReloadTick((n) => n + 1);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const onRemoveImported = async () => {
+    if (!window.confirm("Remove all imported Claude.ai chats from this app? (Your chats on Claude.ai are not affected.)")) return;
+    try {
+      await api.clearClaudeAi();
+      showToast("Imported Claude.ai chats removed");
+      setSource("all");
+      setReloadTick((n) => n + 1);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Couldn't remove them");
+    }
+  };
 
   const groups = useMemo(() => {
     const out: { label: string; items: SessionSummary[] }[] = [];
@@ -100,6 +133,48 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
             </button>
           )}
         </div>
+        <div className="flex items-center gap-1 text-[11.5px]">
+          {(["all", "code", "claude-ai"] as const).map((s) => (
+            <button key={s} type="button" onClick={() => setSource(s)} className={cx("rounded-md px-2 py-0.5 transition", source === s ? "bg-ink/15 text-ink" : "text-ink/50 hover:text-ink")}>
+              {s === "all" ? "All" : s === "code" ? "Claude Code" : "Claude.ai"}
+            </button>
+          ))}
+          <button type="button" onClick={() => setImportOpen((o) => !o)} title="Import your Claude.ai / Claude app chats" className={cx("ml-auto grid h-6 w-6 place-items-center rounded-md transition", importOpen ? "bg-accent/30 text-ink" : "text-ink/55 hover:bg-ink/10 hover:text-ink")}>
+            <Upload size={13} />
+          </button>
+        </div>
+        {importOpen && (
+          <div className="glass-chip space-y-2 p-3 text-[12px] leading-relaxed text-ink/80">
+            <div className="text-[12.5px] font-semibold text-ink">Import your Claude.ai chats</div>
+            <ol className="list-decimal space-y-0.5 pl-4">
+              <li>
+                On <b>claude.ai</b>, open <b>Settings → Privacy → Export data</b>.
+              </li>
+              <li>Claude emails you a download link. Download the ZIP.</li>
+              <li>Pick that ZIP here (or the conversations.json inside it).</li>
+            </ol>
+            <button type="button" disabled={importing} onClick={() => fileRef.current?.click()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-60">
+              {importing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} {importing ? "Importing…" : "Choose export file…"}
+            </button>
+            <p className="text-[11px] text-ink/50">Stays on this computer. Re-import any time to add newer chats.</p>
+            {webCount > 0 && (
+              <button type="button" onClick={onRemoveImported} className="flex items-center gap-1 text-[11px] text-ink/50 hover:text-rose-200">
+                <Trash2 size={11} /> Remove {webCount} imported chat{webCount === 1 ? "" : "s"}
+              </button>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".zip,.json,application/zip,application/json"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onImport(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        )}
         {workspace === "project" && projectPath && (
           <div className="flex gap-1 text-[11.5px]">
             {(["all", "here"] as const).map((s) => (
@@ -124,7 +199,7 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
         )}
         {sessions && filtered.length === 0 && (
           <div className="px-3 py-8 text-center text-[12.5px] leading-relaxed text-ink/50">
-            {q ? "No chats match your search." : "No chats yet. Your Claude Code conversations, from here or the terminal, will show up in this list."}
+            {q ? "No chats match your search." : source === "claude-ai" ? "No Claude.ai chats imported yet. Use the ⇪ button above to import them." : "No chats yet. Your Claude Code conversations, from here or the terminal, will show up in this list."}
           </div>
         )}
         {groups.map((g) => (
@@ -150,8 +225,8 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
                     <span className={cx("truncate text-[13px]", active ? "font-medium text-ink" : "text-ink/85")}>{s.title}</span>
                   </span>
                   <span className="flex items-center gap-1 text-[11px] text-ink/45">
-                    {s.isChat ? <MessageCircle size={10} className="shrink-0" /> : <Folder size={10} className="shrink-0" />}
-                    <span className="truncate">{s.isChat ? "General chat" : s.cwd ? basename(s.cwd) : "Unknown folder"}</span>
+                    {s.source === "claude-ai" ? <Globe size={10} className="shrink-0" /> : s.isChat ? <MessageCircle size={10} className="shrink-0" /> : <Folder size={10} className="shrink-0" />}
+                    <span className="truncate">{s.source === "claude-ai" ? "Claude.ai" : s.isChat ? "General chat" : s.cwd ? basename(s.cwd) : "Unknown folder"}</span>
                     <span className="shrink-0">· {timeLabel(s.updatedAt, now)}</span>
                   </span>
                 </button>

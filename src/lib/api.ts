@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentEvent, AgentRequest } from "./agent-events";
-import type { SessionDetail, SessionSummary } from "./history-types";
+import type { SessionDetail, SessionSource, SessionSummary } from "./history-types";
 
 const HEADERS = { "x-lgcc-client": "1" };
 
@@ -52,7 +52,17 @@ export const api = {
   list: (p: string, hidden = false) => getJson<DirListing>(`/api/files?path=${encodeURIComponent(p)}${hidden ? "&hidden=1" : ""}`),
   read: (p: string) => getJson<FileRead>(`/api/files?read=1&path=${encodeURIComponent(p)}`),
   sessions: () => getJson<{ sessions: SessionSummary[] }>("/api/sessions"),
-  session: (id: string) => getJson<SessionDetail>(`/api/sessions?id=${encodeURIComponent(id)}`),
+  session: (id: string, source: SessionSource = "code") => getJson<SessionDetail>(`/api/sessions?id=${encodeURIComponent(id)}${source === "claude-ai" ? "&source=claude-ai" : ""}`),
+  importClaudeAi: async (file: File) => {
+    const res = await fetch("/api/sessions/import", { method: "POST", headers: { ...HEADERS, "content-type": file.type || "application/octet-stream" }, body: file });
+    const data = (await res.json().catch(() => ({}))) as { imported?: number; total?: number; error?: string };
+    if (!res.ok || typeof data.imported !== "number") throw new Error(data.error ?? `Import failed (${res.status})`);
+    return { imported: data.imported, total: data.total ?? data.imported };
+  },
+  clearClaudeAi: async () => {
+    const res = await fetch("/api/sessions/import", { method: "DELETE", headers: HEADERS });
+    if (!res.ok) throw new Error(`Couldn't remove imported chats (${res.status})`);
+  },
   mkdir: async (name: string, parent?: string) => {
     const res = await fetch("/api/files", { method: "POST", headers: { ...HEADERS, "content-type": "application/json" }, body: JSON.stringify({ name, parent }) });
     const data = (await res.json().catch(() => ({}))) as { path?: string; error?: string };

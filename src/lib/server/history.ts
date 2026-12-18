@@ -68,6 +68,14 @@ function promptText(e: Entry): string | null {
   return cleanPrompt(text);
 }
 
+/** First message of a continued Claude.ai chat: the app prepends the old transcript (see buildCarry). */
+const CARRY_RE = /^This continues a conversation I had with Claude on Claude\.ai, titled "([\s\S]*?)"\.[\s\S]*?<\/previous_conversation>\s*My new message:\s*/;
+
+function parseCarry(text: string): { title: string; message: string } | null {
+  const m = text.match(CARRY_RE);
+  return m ? { title: m[1], message: text.slice(m[0].length).trim() } : null;
+}
+
 function cleanPrompt(raw: string): string | null {
   let t = raw
     .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "")
@@ -79,10 +87,18 @@ function cleanPrompt(raw: string): string | null {
     const name = cmd[1].trim();
     return `${name.startsWith("/") ? name : `/${name}`}${args ? ` ${args}` : ""}`;
   }
+  const carry = parseCarry(t);
+  if (carry) t = carry.message;
   if (!t || t.startsWith("<local-command") || t.startsWith("Caveat: The messages below") || t.startsWith("[Request interrupted")) return null;
   // Our own attachment wrapper: keep only what the person typed.
   t = t.replace(/\n*Attached files \(read them as needed\):(\n- [^\n]*)+\s*$/, "").trim();
   return t || null;
+}
+
+function carryTitle(e: Entry): string | null {
+  const c = (e.message as { content?: unknown } | undefined)?.content;
+  const raw = typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => ((b as Entry)?.type === "text" ? str((b as Entry).text) : "")).join("\n") : "";
+  return parseCarry(raw.trim())?.title ?? null;
 }
 
 const oneLine = (s: string, n = 90) => {
@@ -130,11 +146,15 @@ async function summarize(file: string, size: number, mtimeMs: number, chatHomeNo
 
   let cwd: string | null = null;
   let preview: string | null = null;
+  let continuedFrom: string | null = null;
   let createdAt = 0;
   for (const e of head) {
     if (!cwd && typeof e.cwd === "string" && e.cwd) cwd = e.cwd;
     if (!createdAt) createdAt = tsOf(e);
-    if (!preview) preview = promptText(e);
+    if (!preview) {
+      preview = promptText(e);
+      if (preview && !continuedFrom) continuedFrom = carryTitle(e);
+    }
     if (cwd && preview && createdAt) break;
   }
   let lastPrompt: string | null = null;
@@ -146,7 +166,8 @@ async function summarize(file: string, size: number, mtimeMs: number, chatHomeNo
     const id = path.basename(file, ".jsonl");
     summary = {
       id,
-      title: oneLine(titleFrom([...head, ...tail]) ?? preview, 80),
+      source: "code",
+      title: oneLine(titleFrom([...head, ...tail]) ?? (continuedFrom ? `${continuedFrom} (continued)` : preview), 80),
       preview: oneLine(preview, 160),
       cwd,
       cwdExists: !!cwd && existsSync(/*turbopackIgnore: true*/ cwd),
@@ -242,6 +263,8 @@ export async function loadSession(id: string): Promise<SessionDetail | null> {
       const text = promptText(e);
       if (!text) continue;
       current = null;
+      const from = carryTitle(e);
+      if (from) messages.push({ id: pid(), role: "assistant", createdAt: tsOf(e), parts: [{ kind: "notice", id: pid(), level: "info", text: `Continued from the Claude.ai chat “${from}”. Claude has that earlier conversation as context.` }] });
       messages.push({ id: str(e.uuid) || pid(), role: "user", createdAt: tsOf(e), parts: [{ kind: "text", id: pid(), text }] });
       continue;
     }
@@ -282,6 +305,7 @@ export async function loadSession(id: string): Promise<SessionDetail | null> {
   const st2 = await stat(file);
   const summary = (await summarize(file, st2.size, st2.mtimeMs, norm(chatHome()))) ?? {
     id,
+    source: "code",
     title: "Conversation",
     preview: "",
     cwd: null,

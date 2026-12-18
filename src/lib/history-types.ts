@@ -1,8 +1,12 @@
 import type { ToolView } from "./agent-events";
 
 /** One past Claude Code conversation, as listed in the sidebar. */
+export type SessionSource = "code" | "claude-ai";
+
 export interface SessionSummary {
   id: string;
+  /** "code": a Claude Code CLI session (resumable). "claude-ai": imported from a Claude.ai data export. */
+  source: SessionSource;
   title: string;
   /** First real prompt of the conversation (used when there is no title). */
   preview: string;

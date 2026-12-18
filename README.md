@@ -20,6 +20,7 @@ A beautiful, Apple-style **liquid glass** app for chatting with AI and building 
 
 - 💬 **Chat**: ask anything, like the Claude or ChatGPT website.
 - 🕘 **Recent chats**: every Claude Code conversation you've had, from this app or the terminal, listed in the sidebar. Click one to pick up exactly where you left off.
+- 🌐 **Your Claude.ai chats too**: import your conversations from the Claude website or app and continue any of them here ([how](#-bring-in-your-claudeai-chats)).
 - 📁 **Project**: point the AI at a folder and it can create files, edit code, run commands and build whole apps while you watch.
 - 🎨 **Glass Studio**: real WebGL glass that bends light. Tweak it live, pick a wallpaper, or use your own photo or video.
 
@@ -162,7 +163,7 @@ A black window opens and sets everything up. **The first time takes 2–4 minute
 | **Open folder…** | Pick any folder on your computer to work in. |
 | **+ New** | Make a fresh, empty project folder, then ask: *"Build me a to-do app."* |
 | **Studio** (top right) | Change the glass look, presets, wallpaper, or upload your own image or video. |
-| **Left panel → Chats** | Your recent conversations. Click one to reopen it and keep going; **+ New chat** starts fresh. |
+| **Left panel → Chats** | Your recent conversations. Click one to reopen it and keep going; **+ New chat** starts fresh. Filter by **Claude Code** or **Claude.ai**. |
 | **Left panel → Files** | Your project's files. Click one to preview it, or 📎 to attach it to your message. |
 | **Ctrl + K** (⌘ + K on Mac) | Search every command. |
 
@@ -173,6 +174,16 @@ A black window opens and sets everything up. **The first time takes 2–4 minute
 - ⚡ **Auto-Accept**: builds freely without asking. Great for new projects.
 
 ---
+
+## 🌐 Bring in your Claude.ai chats
+
+Chats from the Claude website and app are stored on Anthropic's servers, so you bring them in with Claude's official export:
+
+1. On **claude.ai**, go to **Settings → Privacy → Export data**.
+2. Claude emails you a download link. Download the **ZIP** file. You don't need to unzip it.
+3. In this app, open the **Chats** tab, click the **⇪ import** button, and choose that ZIP.
+
+Your chats appear with a 🌐 **Claude.ai** label. Click one to read it, then type a message to keep going: Claude gets the whole earlier conversation as context. Imported chats stay on your computer. Import again any time to add newer ones.
 
 ## 🆘 Something not working?
 

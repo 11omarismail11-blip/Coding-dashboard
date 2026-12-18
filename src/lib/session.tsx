@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AgentEvent, ToolView, Workspace } from "./agent-events";
 import { AGENTS, type AgentId, type Mode } from "./agents";
 import { api, basename, streamAgent, type CliInfo } from "./api";
-import type { SessionSummary } from "./history-types";
+import type { HistoryMessage, SessionSummary } from "./history-types";
 
 export type ToolStatus = "running" | "done" | "error" | "denied";
 
@@ -104,6 +104,17 @@ const SessionContext = createContext<Ctx | null>(null);
 let idSeq = 0;
 const uid = () => `${Date.now().toString(36)}-${(idSeq++).toString(36)}`;
 const PREFS_KEY = "lgcc.session.v2";
+const CARRY_MAX = 80_000;
+
+/** Prefix for the first message after opening an imported Claude.ai chat, so Claude has the history. */
+function buildCarry(title: string, messages: HistoryMessage[]): string {
+  let body = messages
+    .map((m) => `${m.role === "user" ? "Me" : "Claude"}: ${m.parts.map((p) => (p.kind === "text" ? p.text : "")).join("\n").trim()}`)
+    .filter((l) => !/^(Me|Claude):\s*$/.test(l))
+    .join("\n\n");
+  if (body.length > CARRY_MAX) body = `[…earlier messages omitted…]\n\n${body.slice(-CARRY_MAX)}`;
+  return `This continues a conversation I had with Claude on Claude.ai, titled "${title}". Treat it as our shared history and reply to my new message at the end.\n\n<previous_conversation>\n${body}\n</previous_conversation>\n\nMy new message:\n`;
+}
 
 interface Prefs {
   agent: AgentId;
@@ -146,6 +157,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     else delete sessionIds.current[key];
     setActiveSessions({ ...sessionIds.current });
   }, []);
+  // Imported Claude.ai history waiting to be sent with the first message of a thread.
+  const carryContext = useRef<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefsLoaded = useRef(false);
@@ -281,7 +294,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const handle = (e: AgentEvent) => {
         switch (e.t) {
           case "init":
-            if (e.sessionId) rememberSession(sessKey, e.sessionId);
+            if (e.sessionId) {
+              rememberSession(sessKey, e.sessionId);
+              delete carryContext.current[key];
+            }
             cur.model = e.model;
             break;
           case "text": {
@@ -337,12 +353,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         schedule();
       };
 
+      const carried = sessionIds.current[sessKey] ? undefined : carryContext.current[key];
+      const sendText = carried ? `${carried}${text}` : text;
+
       (async () => {
         try {
           for await (const ev of streamAgent(
             {
               agent,
-              prompt: text,
+              prompt: sendText,
               workspace,
               cwd: workspace === "project" ? projectPath : null,
               mode,
@@ -396,6 +415,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatsByKey((s) => ({ ...s, [threadKey]: EMPTY_STATS }));
     for (const k of Object.keys(sessionIds.current)) if (k.endsWith(`|${threadKey}`)) delete sessionIds.current[k];
     setActiveSessions({ ...sessionIds.current });
+    delete carryContext.current[threadKey];
     showToast("New conversation");
     setFocusTick((n) => n + 1);
   }, [showToast, stop, threadKey]);
@@ -409,14 +429,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       setLoadingSessionId(s.id);
       try {
-        const d = await api.session(s.id);
+        const d = await api.session(s.id, s.source);
         const sum = d.summary;
-        const missingFolder = !sum.isChat && !!sum.cwd && !sum.cwdExists;
+        const imported = sum.source === "claude-ai";
+        const missingFolder = !imported && !sum.isChat && !!sum.cwd && !sum.cwdExists;
         const ws: Workspace = sum.isChat || !sum.cwd || missingFolder ? "chat" : "project";
         const key = ws === "chat" ? "chat" : `project:${sum.cwd}`;
         const loaded: Message[] = d.messages.map((m) => ({ id: `${s.id}:${m.id}`, role: m.role, agent: "claude", parts: m.parts, createdAt: m.createdAt || sum.updatedAt, model: m.model ?? null }));
         const info = (text: string): Message => ({ id: uid(), role: "assistant", agent: "claude", parts: [{ kind: "notice", id: uid(), level: "info", text }], createdAt: sum.createdAt });
         if (d.truncated) loaded.unshift(info("This is a long conversation, so only the most recent messages are shown. Claude still remembers all of it."));
+        if (imported) loaded.unshift(info("Imported from Claude.ai. Send a message to keep going: Claude Code gets this whole conversation as context."));
         if (missingFolder) loaded.push(info(`The folder this conversation used (${sum.cwd}) no longer exists, so a new message here starts a fresh General Chat.`));
 
         setAgentState("claude");
@@ -431,7 +453,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setThreads((t) => ({ ...t, [key]: loaded }));
         setStatsByKey((all) => ({ ...all, [key]: EMPTY_STATS }));
         for (const k of Object.keys(sessionIds.current)) if (k.endsWith(`|${key}`)) delete sessionIds.current[k];
-        rememberSession(`claude|${key}`, missingFolder ? null : sum.id);
+        rememberSession(`claude|${key}`, missingFolder || imported ? null : sum.id);
+        if (imported) carryContext.current[key] = buildCarry(sum.title, d.messages);
+        else delete carryContext.current[key];
         showToast(`Opened “${sum.title}”`);
         setFocusTick((n) => n + 1);
       } catch (err) {
