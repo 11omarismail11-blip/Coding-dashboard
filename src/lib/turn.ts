@@ -68,6 +68,9 @@ export function createTurn(cur: Message, hooks: TurnHooks = {}) {
         endThinking();
         cur.parts.push({ kind: "notice", id: uid(), level: "error", text: e.message });
         break;
+      case "status":
+        cur.parts.push({ kind: "notice", id: uid(), level: "info", text: e.text });
+        break;
       case "stderr":
       case "done":
         break;

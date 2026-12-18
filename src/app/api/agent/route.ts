@@ -22,6 +22,9 @@ export async function GET(req: Request) {
 
 const AUTH_RE = /(not logged in|please run \/login|run \/login|invalid api key|authentication[_ ]error|unauthori[sz]ed|\b401\b|oauth token|login required|not authenticated|credentials? (?:not found|expired|missing)|codex login)/i;
 const LIMIT_RE = /(usage limit|rate limit|\b429\b|quota exceeded|overloaded)/i;
+/** Google's "this model is busy" replies; we switch Gemini to a backup model instead of waiting. */
+const BUSY_RE = /(status 503|\b503\b.*(unavailable|demand)|high demand|RESOURCE_EXHAUSTED|status 429)/i;
+const GEMINI_BACKUP_MODEL = "gemini-3-flash-preview";
 
 type AgentName = AgentRequest["agent"];
 const LABEL: Record<AgentName, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" };
@@ -33,6 +36,7 @@ function friendlyError(agent: AgentName, message: string): string {
   if (AUTH_RE.test(message) || (agent === "gemini" && /GEMINI_API_KEY|auth method|sign in with google/i.test(message))) {
     return `${LABEL[agent]} isn't signed in on this computer yet.\nOpen Terminal (Mac) or PowerShell (Windows), ${LOGIN[agent]}. Then come back and send your message again.`;
   }
+  if (BUSY_RE.test(message)) return `${LABEL[agent]}'s servers are very busy right now. Wait a minute and send your message again.`;
   if (LIMIT_RE.test(message)) return `${LABEL[agent]} says you've hit a usage or rate limit. Wait a little and try again.\n\nDetails: ${message}`;
   if (/ENOENT|not recognized|command not found/i.test(message)) return `Couldn't start ${LABEL[agent]}. Install it with: ${INSTALL[agent]}`;
   return message;
@@ -344,10 +348,19 @@ export async function POST(req: Request) {
       const launch = (argv: string[], canRetry: boolean) => {
         let holding = canRetry;
         let noSession = false;
+        let visible = false; // has the user seen any answer text or tool use from this run?
+        let switching = false; // Gemini's model is busy: we stopped this run to retry on the backup model
         const held: AgentEvent[] = [];
         const out: Emit = (e) => {
-          if (!holding) return emit(e);
+          if (switching) return;
           const text = e.t === "error" ? e.message : e.t === "stderr" ? e.line : "";
+          if (body.agent === "gemini" && text && BUSY_RE.test(text) && !visible && !argv.includes("-m")) {
+            switching = true;
+            killTree(proc);
+            return;
+          }
+          if (e.t === "text" || e.t === "tool_start") visible = true;
+          if (!holding) return emit(e);
           if (text && NO_SESSION_RE.test(text)) noSession = true;
           held.push(e);
           // Any real output means the chat was found: stop holding and pass everything through.
@@ -398,16 +411,22 @@ export async function POST(req: Request) {
         });
         proc.on("close", (code) => {
           if (req.signal.aborted) return finish();
+          if (switching) {
+            emit({ t: "status", text: "Gemini's main model is busy right now, so this answer uses a backup model." });
+            launch(["-m", GEMINI_BACKUP_MODEL, ...argv], canRetry);
+            return;
+          }
           if (holding && noSession) {
             // The chat isn't saved where Gemini looks: start a new one with the same message.
-            emit({ t: "text", delta: "_I couldn't find the earlier Gemini chat on this computer, so this is a new chat._\n\n" });
+            emit({ t: "status", text: "Couldn't find the earlier Gemini chat on this computer, so this is a new chat." });
             const i = argv.indexOf("--resume");
             launch(i >= 0 ? [...argv.slice(0, i), ...argv.slice(i + 2)] : argv, false);
             return;
           }
           flush();
           if (!parser.resultSeen && code !== 0) {
-            emit({ t: "error", message: stderrTail.slice(-6).join("\n") || `${body.agent} exited with code ${code}` });
+            const tail = stderrTail.filter((l) => !/^\s+at\s/.test(l) && !/true color|ripgrep/i.test(l)).slice(-4).join("\n");
+            emit({ t: "error", message: tail || `${body.agent} exited with code ${code}` });
           }
           emit({ t: "done", code });
           finish();

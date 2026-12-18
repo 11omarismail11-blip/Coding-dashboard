@@ -103,6 +103,63 @@ function usePane(initial: AgentId) {
 
 type Pane = ReturnType<typeof usePane>;
 
+/** Each pane has its own box, so the two AIs can be asked different things. */
+function PanePrompt({ pane, name }: { pane: Pane; name: string }) {
+  const { workspace, projectPath, setFolderPickerOpen, showToast } = useSession();
+  const [text, setText] = useState("");
+  const ta = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
+
+  const send = () => {
+    const t = text.trim();
+    if (!t || pane.streaming) return;
+    if (workspace === "project" && !projectPath) {
+      setFolderPickerOpen(true);
+      showToast("Pick a project folder first");
+      return;
+    }
+    pane.run(t);
+    setText("");
+  };
+
+  return (
+    <div className="border-t hairline p-2">
+      <div className="flex items-end gap-2 rounded-xl bg-ink/[.06] p-1.5">
+        <textarea
+          ref={ta}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          rows={1}
+          placeholder={`Ask ${name}…`}
+          aria-label={`Message ${name}`}
+          className="max-h-[160px] min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-[14px] text-ink outline-none placeholder:text-ink/40"
+        />
+        {pane.streaming ? (
+          <motion.button whileTap={{ scale: 0.92 }} type="button" onClick={pane.stop} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-rose-500/80 text-white" title="Stop">
+            <Square size={14} />
+          </motion.button>
+        ) : (
+          <motion.button whileTap={{ scale: 0.92 }} type="button" disabled={!text.trim()} onClick={send} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent text-white accent-glow disabled:opacity-40" title="Send (Enter)">
+            <ArrowUp size={16} />
+          </motion.button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function PaneView({ pane, plate, side }: { pane: Pane; plate: "chat" | "pane2"; side: "Left" | "Right" }) {
   const { clis, workspace, projectPath } = useSession();
   const [view, setView] = useState<"chat" | "terminal">("chat");
@@ -179,12 +236,12 @@ function PaneView({ pane, plate, side }: { pane: Pane; plate: "chat" | "pane2"; 
           )}
         </div>
       )}
+      {view === "chat" && <PanePrompt pane={pane} name={def.name} />}
     </Glass>
   );
 }
 
 export function SplitView() {
-  const { workspace, projectPath, setFolderPickerOpen, showToast } = useSession();
   const [initial] = useState<[AgentId, AgentId]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(SPLIT_KEY) ?? "null") as [AgentId, AgentId] | null;
@@ -196,33 +253,10 @@ export function SplitView() {
   });
   const left = usePane(initial[0]);
   const right = usePane(initial[1]);
-  const [text, setText] = useState("");
-  const ta = useRef<HTMLTextAreaElement>(null);
-  const busy = left.streaming || right.streaming;
 
   useEffect(() => {
     localStorage.setItem(SPLIT_KEY, JSON.stringify([left.agent, right.agent]));
   }, [left.agent, right.agent]);
-
-  useEffect(() => {
-    const el = ta.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, [text]);
-
-  const sendBoth = () => {
-    const t = text.trim();
-    if (!t || busy) return;
-    if (workspace === "project" && !projectPath) {
-      setFolderPickerOpen(true);
-      showToast("Pick a project folder first");
-      return;
-    }
-    left.run(t);
-    right.run(t);
-    setText("");
-  };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
@@ -230,39 +264,6 @@ export function SplitView() {
         <PaneView pane={left} plate="chat" side="Left" />
         <PaneView pane={right} plate="pane2" side="Right" />
       </div>
-      <Glass data-plate="prompt" className="mx-auto w-full max-w-4xl p-2">
-        <div className="flex items-end gap-2">
-          <div className="flex shrink-0 items-center gap-1 self-center pl-2" title="Sends to both panes at once">
-            <AgentGlyph id={left.agent} size={14} />
-            <span className="text-[11px] text-ink/40">+</span>
-            <AgentGlyph id={right.agent} size={14} />
-          </div>
-          <textarea
-            ref={ta}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                sendBoth();
-              }
-            }}
-            rows={1}
-            placeholder={`Ask ${AGENTS.find((a) => a.id === left.agent)!.name} and ${AGENTS.find((a) => a.id === right.agent)!.name} at the same time…`}
-            aria-label="Prompt for both panes"
-            className="max-h-[180px] min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2.5 text-[14.5px] text-ink outline-none placeholder:text-ink/40"
-          />
-          {busy ? (
-            <motion.button whileTap={{ scale: 0.92 }} type="button" onClick={() => { left.stop(); right.stop(); }} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-500/80 text-white" title="Stop both">
-              <Square size={15} />
-            </motion.button>
-          ) : (
-            <motion.button whileTap={{ scale: 0.92 }} type="button" disabled={!text.trim()} onClick={sendBoth} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent text-white accent-glow disabled:opacity-40" title="Send to both (Enter)">
-              <ArrowUp size={17} />
-            </motion.button>
-          )}
-        </div>
-      </Glass>
     </div>
   );
 }

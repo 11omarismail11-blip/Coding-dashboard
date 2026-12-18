@@ -18,6 +18,7 @@ export type AgentEvent =
   | { t: "denied"; tools: { id: string; name: string; target: string }[] }
   | { t: "result"; sessionId: string | null; costUsd: number | null; tokensIn: number; tokensOut: number; durationMs: number | null; isError: boolean }
   | { t: "stderr"; line: string }
+  | { t: "status"; text: string } // a short note for the user (e.g. "switched to a backup model")
   | { t: "error"; message: string }
   | { t: "done"; code: number | null };
 
