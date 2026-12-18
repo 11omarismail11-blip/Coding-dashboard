@@ -19,7 +19,10 @@ A beautiful, Apple-style **liquid glass** app for chatting with AI and building 
 ## ✨ What it does
 
 - 💬 **Chat**: ask anything, like the Claude or ChatGPT website.
-- 🕘 **Recent chats**: every Claude Code conversation you've had, from this app or the terminal, listed in the sidebar. Click one to pick up exactly where you left off.
+- 🕘 **Recent chats**: every Claude Code and Codex conversation you've had, from this app or the terminal, listed in the sidebar automatically. Click one to pick up exactly where you left off.
+- 🤖 **Claude, Codex and Gemini**: switch between the three AI coding agents; a dot shows which ones are installed.
+- 🪟 **Side-by-Side**: ask two agents the same question at once and compare their answers.
+- ⌨️ **Built-in terminal**: flip any chat to a PowerShell (Windows) or Terminal (Mac) view to run commands in your project.
 - 🌐 **Your Claude.ai chats too**: import your conversations from the Claude website or app and continue any of them here ([how](#-bring-in-your-claudeai-chats)).
 - 📁 **Project**: point the AI at a folder and it can create files, edit code, run commands and build whole apps while you watch.
 - 🌙 **Runs in the background**: no window to keep open, and it can start by itself when you log in ([how](#-run-it-in-the-background)).

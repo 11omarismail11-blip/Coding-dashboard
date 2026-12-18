@@ -1,7 +1,10 @@
 import type { ToolView } from "./agent-events";
 
 /** One past Claude Code conversation, as listed in the sidebar. */
-export type SessionSource = "code" | "claude-ai";
+export type SessionSource = "code" | "claude-ai" | "codex" | "gemini";
+
+/** Which CLI continues a conversation from each source (imported Claude.ai chats continue in Claude Code). */
+export const SOURCE_AGENT = { code: "claude", "claude-ai": "claude", codex: "codex", gemini: "gemini" } as const;
 
 export interface SessionSummary {
   id: string;

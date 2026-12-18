@@ -1,6 +1,8 @@
 import type { PermissionMode, Workspace } from "./agent-events";
 
-export type AgentId = "claude" | "codex";
+export type AgentId = "claude" | "codex" | "gemini";
+export const AGENT_IDS: AgentId[] = ["claude", "codex", "gemini"];
+export const isAgentId = (v: unknown): v is AgentId => v === "claude" || v === "codex" || v === "gemini";
 export type Mode = PermissionMode;
 
 export interface AgentDef {
@@ -14,6 +16,7 @@ export interface AgentDef {
 export const AGENTS: AgentDef[] = [
   { id: "claude", name: "Claude Code", cli: "claude", color: "#d97757", installHint: "npm install -g @anthropic-ai/claude-code" },
   { id: "codex", name: "Codex CLI", cli: "codex", color: "#10b981", installHint: "npm install -g @openai/codex" },
+  { id: "gemini", name: "Gemini CLI", cli: "gemini", color: "#4f8df7", installHint: "npm install -g @google/gemini-cli" },
 ];
 
 export const MODES: { id: Mode; label: string; hint: string }[] = [

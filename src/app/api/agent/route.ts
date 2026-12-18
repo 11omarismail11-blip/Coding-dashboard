@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import type { AgentEvent, AgentRequest } from "@/lib/agent-events";
+import { classifyTool, type AgentEvent, type AgentRequest } from "@/lib/agent-events";
 import { claudeToolView, str, toolResultText, truncate } from "@/lib/server/claude-format";
 import { chatHome, detectClis, killTree, spawnCli } from "@/lib/server/cli";
 import { rejectIfNotLocal } from "@/lib/server/security";
@@ -22,17 +22,18 @@ export async function GET(req: Request) {
 const AUTH_RE = /(not logged in|please run \/login|run \/login|invalid api key|authentication[_ ]error|unauthori[sz]ed|\b401\b|oauth token|login required|not authenticated|credentials? (?:not found|expired|missing)|codex login)/i;
 const LIMIT_RE = /(usage limit|rate limit|\b429\b|quota exceeded|overloaded)/i;
 
+type AgentName = AgentRequest["agent"];
+const LABEL: Record<AgentName, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" };
+const LOGIN: Record<AgentName, string> = { claude: "type `claude`, press Enter and finish the one-time login", codex: "run `codex login` and finish the one-time login", gemini: "type `gemini`, press Enter and sign in (or set GEMINI_API_KEY)" };
+const INSTALL: Record<AgentName, string> = { claude: "npm install -g @anthropic-ai/claude-code", codex: "npm install -g @openai/codex", gemini: "npm install -g @google/gemini-cli" };
+
 /** Turn raw CLI failures into something a non-developer can act on. */
-function friendlyError(agent: "claude" | "codex", message: string): string {
-  if (AUTH_RE.test(message)) {
-    return agent === "claude"
-      ? "Claude Code isn't signed in on this computer yet.\nOpen Terminal (Mac) or PowerShell (Windows), type `claude`, press Enter and finish the one-time login. Then come back and send your message again."
-      : "Codex isn't signed in on this computer yet.\nOpen Terminal (Mac) or PowerShell (Windows), run `codex login` and finish the one-time login. Then send your message again.";
+function friendlyError(agent: AgentName, message: string): string {
+  if (AUTH_RE.test(message) || (agent === "gemini" && /GEMINI_API_KEY|auth method|sign in with google/i.test(message))) {
+    return `${LABEL[agent]} isn't signed in on this computer yet.\nOpen Terminal (Mac) or PowerShell (Windows), ${LOGIN[agent]}. Then come back and send your message again.`;
   }
-  if (LIMIT_RE.test(message)) return `The ${agent === "claude" ? "Claude" : "Codex"} service says you've hit a usage or rate limit. Wait a little and try again.\n\nDetails: ${message}`;
-  if (/ENOENT|not recognized|command not found/i.test(message)) {
-    return agent === "claude" ? "Couldn't start the Claude Code CLI. Install it with: npm install -g @anthropic-ai/claude-code" : "Couldn't start the Codex CLI. Install it with: npm install -g @openai/codex";
-  }
+  if (LIMIT_RE.test(message)) return `${LABEL[agent]} says you've hit a usage or rate limit. Wait a little and try again.\n\nDetails: ${message}`;
+  if (/ENOENT|not recognized|command not found/i.test(message)) return `Couldn't start ${LABEL[agent]}. Install it with: ${INSTALL[agent]}`;
   return message;
 }
 
@@ -180,6 +181,56 @@ function makeCodexParser(emit: Emit, cwd: string) {
   };
 }
 
+/** Parser for `gemini --output-format stream-json` (init / message / tool_use / tool_result / error / result). */
+function makeGeminiParser(emit: Emit, cwd: string) {
+  let resultSeen = false;
+  let sessionId: string | null = null;
+  const t0 = Date.now();
+  return {
+    get resultSeen() {
+      return resultSeen;
+    },
+    line(obj: Record<string, unknown>) {
+      switch (str(obj.type)) {
+        case "init":
+          sessionId = str(obj.session_id) || null;
+          emit({ t: "init", sessionId, model: str(obj.model) || null, cwd, cli: "gemini" });
+          break;
+        case "message":
+          if (obj.role === "assistant" && typeof obj.content === "string" && obj.content) emit({ t: "text", delta: obj.content });
+          break;
+        case "tool_use": {
+          const name = str(obj.tool_name) || "tool";
+          const params = (obj.parameters ?? {}) as Record<string, unknown>;
+          const target = str(params.file_path) || str(params.absolute_path) || str(params.path) || str(params.command) || str(params.pattern) || str(params.query) || str(params.url) || str(params.dir_path);
+          emit({ t: "tool_start", id: str(obj.tool_id), tool: { kind: classifyTool(name.replace(/_file$|_many_files$/, "").replace(/^run_shell_command$/, "shell").replace(/^replace$/, "edit").replace(/^read$/, "read").replace(/^google_web_search$|^web_fetch$/, "web")), label: name, target } });
+          break;
+        }
+        case "tool_result": {
+          const err = (obj.error ?? null) as { message?: string } | null;
+          const ok = obj.status === "success";
+          const out = str(obj.output) || err?.message || "";
+          emit({ t: "tool_end", id: str(obj.tool_id), ok, output: truncate(out), denied: !ok && DENIAL_RE.test(out) });
+          break;
+        }
+        case "error":
+          if (obj.severity === "error") emit({ t: "error", message: str(obj.message) || "Gemini reported an error" });
+          else emit({ t: "stderr", line: str(obj.message) });
+          break;
+        case "result": {
+          resultSeen = true;
+          const st = (obj.stats ?? {}) as Record<string, number>;
+          const isError = obj.status === "error";
+          emit({ t: "result", sessionId, costUsd: null, tokensIn: st.input_tokens ?? 0, tokensOut: st.output_tokens ?? 0, durationMs: typeof st.duration_ms === "number" ? st.duration_ms : Date.now() - t0, isError });
+          const err = (obj.error ?? null) as { message?: string } | null;
+          if (isError && err?.message) emit({ t: "error", message: err.message });
+          break;
+        }
+      }
+    },
+  };
+}
+
 function buildPrompt(body: AgentRequest) {
   let prompt = body.prompt;
   if (body.attachments.length) {
@@ -198,7 +249,7 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  if (body.agent !== "claude" && body.agent !== "codex") return Response.json({ error: "Unknown agent" }, { status: 400 });
+  if (body.agent !== "claude" && body.agent !== "codex" && body.agent !== "gemini") return Response.json({ error: "Unknown agent" }, { status: 400 });
   if (typeof body.prompt !== "string" || !body.prompt.trim()) return Response.json({ error: "Empty prompt" }, { status: 400 });
   body.attachments = Array.isArray(body.attachments) ? body.attachments.filter((a) => typeof a === "string" && path.isAbsolute(a)).slice(0, 20) : [];
   const mode = body.mode === "plan" || body.mode === "auto" ? body.mode : "default";
@@ -220,8 +271,7 @@ export async function POST(req: Request) {
   const clis = await detectClis();
   const info = clis[body.agent];
   if (!info.installed || !info.path) {
-    const hint = body.agent === "codex" ? "npm install -g @openai/codex" : "npm install -g @anthropic-ai/claude-code";
-    return Response.json({ error: `${body.agent} CLI is not installed or not on PATH. Install it with: ${hint}` }, { status: 424 });
+    return Response.json({ error: `${LABEL[body.agent]} is not installed or not on PATH. Install it with: ${INSTALL[body.agent]}` }, { status: 424 });
   }
 
   let args: string[];
@@ -236,6 +286,11 @@ export async function POST(req: Request) {
     // Auto-Accept is the "just build it" mode: edits (acceptEdits) plus shell commands and web access.
     if (body.workspace === "project" && mode === "auto") ["Bash", "PowerShell", "WebSearch", "WebFetch"].forEach((t) => allowed.add(t));
     if (allowed.size) args.push("--allowedTools", ...allowed);
+  } else if (body.agent === "gemini") {
+    // Headless because stdin is not a TTY; the prompt arrives on stdin (never on the command line).
+    const approval = body.workspace === "chat" ? "default" : mode === "plan" ? "plan" : mode === "auto" ? "yolo" : "default";
+    args = ["--output-format", "stream-json", "--approval-mode", approval, "--skip-trust"];
+    if (sessionId) args.push("--resume", sessionId);
   } else {
     args = ["exec", "--json", "--skip-git-repo-check", "-C", cwd];
     if (mode === "auto" && body.workspace === "project") args.push("--full-auto");
@@ -268,7 +323,7 @@ export async function POST(req: Request) {
       };
 
       const child = spawnCli(info.path!, args, cwd);
-      const parser = body.agent === "claude" ? makeClaudeParser(emit) : makeCodexParser(emit, cwd);
+      const parser = body.agent === "claude" ? makeClaudeParser(emit) : body.agent === "gemini" ? makeGeminiParser(emit, cwd) : makeCodexParser(emit, cwd);
       const stderrTail: string[] = [];
       let buf = "";
 

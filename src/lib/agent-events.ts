@@ -25,7 +25,7 @@ export type PermissionMode = "default" | "plan" | "auto";
 export type Workspace = "chat" | "project";
 
 export interface AgentRequest {
-  agent: "claude" | "codex";
+  agent: "claude" | "codex" | "gemini";
   prompt: string;
   workspace: Workspace;
   cwd: string | null; // project folder (ignored in chat mode)

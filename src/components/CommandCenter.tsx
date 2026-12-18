@@ -11,6 +11,7 @@ import { FolderPicker } from "./FolderPicker";
 import { LiquidLayer } from "./liquid/LiquidLayer";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { FilePreview, Sidebar } from "./Sidebar";
+import { SplitView } from "./SplitView";
 import { Studio } from "./Studio";
 import { spring, useGlassSheen } from "./glass";
 
@@ -38,7 +39,7 @@ function Toast() {
 }
 
 function Shell() {
-  const { sidebarOpen, bentoOpen, studioOpen } = useSession();
+  const { sidebarOpen, bentoOpen, studioOpen, view } = useSession();
   useGlassSheen();
   return (
     <>
@@ -46,11 +47,16 @@ function Shell() {
       <div className="relative z-10 flex h-dvh flex-col gap-4 p-4 lg:gap-5 lg:p-6">
         <Dock />
         <main className="flex min-h-0 flex-1 gap-4 lg:gap-5">
-          <AnimatePresence initial={false}>{sidebarOpen && <Sidebar key="sidebar" />}</AnimatePresence>
-          <Chat />
+          {view === "chat" && (
+            <>
+              <AnimatePresence initial={false}>{sidebarOpen && <Sidebar key="sidebar" />}</AnimatePresence>
+              <Chat />
+            </>
+          )}
+          {view === "split" && <SplitView />}
           {/* One right-hand slot: Studio replaces the session deck, never overlaps it. */}
           <AnimatePresence initial={false} mode="wait">
-            {studioOpen ? <Studio key="studio" /> : bentoOpen ? <BentoDeck key="bento" /> : null}
+            {studioOpen ? <Studio key="studio" /> : bentoOpen && view === "chat" ? <BentoDeck key="bento" /> : null}
           </AnimatePresence>
         </main>
       </div>

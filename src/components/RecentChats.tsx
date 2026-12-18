@@ -4,7 +4,11 @@ import { motion } from "framer-motion";
 import { AlertTriangle, Folder, Globe, Loader2, MessageCircle, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, basename } from "@/lib/api";
-import type { SessionSummary } from "@/lib/history-types";
+import type { SessionSource, SessionSummary } from "@/lib/history-types";
+import { AgentGlyph } from "./Dock";
+
+const SOURCE_LABEL: Record<SessionSource, string> = { code: "Claude", codex: "Codex", gemini: "Gemini", "claude-ai": "Claude.ai" };
+const SOURCE_GLYPH = { code: "claude", codex: "codex", gemini: "gemini" } as const;
 import { useSession } from "@/lib/session";
 import { cx } from "./glass";
 
@@ -29,7 +33,7 @@ function timeLabel(ts: number, now: number): string {
 
 export function RecentChats({ onOpen }: { onOpen?: () => void }) {
   const { historyVersion, activeSessionId, loadingSessionId, openSession, clear, workspace, projectPath, streaming, showToast } = useSession();
-  const [source, setSource] = useState<"all" | "code" | "claude-ai">("all");
+  const [source, setSource] = useState<"all" | SessionSource>("all");
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -68,6 +72,8 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
     });
   }, [sessions, q, source, scope, workspace, projectPath]);
   const webCount = useMemo(() => sessions?.filter((s) => s.source === "claude-ai").length ?? 0, [sessions]);
+  // Only offer filters for sources that have chats (Claude.ai stays: it is how you find the importer's results).
+  const sourceChips = useMemo(() => (["code", "codex", "gemini", "claude-ai"] as const).filter((s) => s === "code" || s === "claude-ai" || sessions?.some((x) => x.source === s)), [sessions]);
 
   const onImport = async (file: File) => {
     setImporting(true);
@@ -133,10 +139,10 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1 text-[11.5px]">
-          {(["all", "code", "claude-ai"] as const).map((s) => (
+        <div className="flex flex-wrap items-center gap-1 text-[11.5px]">
+          {(["all", ...sourceChips] as const).map((s) => (
             <button key={s} type="button" onClick={() => setSource(s)} className={cx("rounded-md px-2 py-0.5 transition", source === s ? "bg-ink/15 text-ink" : "text-ink/50 hover:text-ink")}>
-              {s === "all" ? "All" : s === "code" ? "Claude Code" : "Claude.ai"}
+              {s === "all" ? "All" : SOURCE_LABEL[s]}
             </button>
           ))}
           <button type="button" onClick={() => setImportOpen((o) => !o)} title="Import your Claude.ai / Claude app chats" className={cx("ml-auto grid h-6 w-6 place-items-center rounded-md transition", importOpen ? "bg-accent/30 text-ink" : "text-ink/55 hover:bg-ink/10 hover:text-ink")}>
@@ -199,7 +205,7 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
         )}
         {sessions && filtered.length === 0 && (
           <div className="px-3 py-8 text-center text-[12.5px] leading-relaxed text-ink/50">
-            {q ? "No chats match your search." : source === "claude-ai" ? "No Claude.ai chats imported yet. Use the ⇪ button above to import them." : "No chats yet. Your Claude Code conversations, from here or the terminal, will show up in this list."}
+            {q ? "No chats match your search." : source === "claude-ai" ? "No Claude.ai chats imported yet. Use the ⇪ button above to import them." : "No chats yet. Your Claude Code, Codex and Gemini conversations, from here or the terminal, show up in this list automatically."}
           </div>
         )}
         {groups.map((g) => (
@@ -225,7 +231,8 @@ export function RecentChats({ onOpen }: { onOpen?: () => void }) {
                     <span className={cx("truncate text-[13px]", active ? "font-medium text-ink" : "text-ink/85")}>{s.title}</span>
                   </span>
                   <span className="flex items-center gap-1 text-[11px] text-ink/45">
-                    {s.source === "claude-ai" ? <Globe size={10} className="shrink-0" /> : s.isChat ? <MessageCircle size={10} className="shrink-0" /> : <Folder size={10} className="shrink-0" />}
+                    {s.source === "claude-ai" ? <Globe size={10} className="shrink-0" /> : <span className="shrink-0" title={SOURCE_LABEL[s.source]}><AgentGlyph id={SOURCE_GLYPH[s.source]} size={10} /></span>}
+                    {s.source !== "claude-ai" && (s.isChat ? <MessageCircle size={10} className="shrink-0" /> : <Folder size={10} className="shrink-0" />)}
                     <span className="truncate">{s.source === "claude-ai" ? "Claude.ai" : s.isChat ? "General chat" : s.cwd ? basename(s.cwd) : "Unknown folder"}</span>
                     <span className="shrink-0">· {timeLabel(s.updatedAt, now)}</span>
                   </span>

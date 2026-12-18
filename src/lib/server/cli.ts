@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export type CliId = "claude" | "codex";
+export type CliId = "claude" | "codex" | "gemini";
 
 export interface CliInfo {
   id: CliId;
@@ -67,7 +67,7 @@ function versionOf(exe: string): Promise<string | null> {
 
 export async function detectClis(force = false): Promise<Record<CliId, CliInfo>> {
   if (!force && cache && Date.now() - cache.at < 60_000) return cache.data;
-  const ids: CliId[] = ["claude", "codex"];
+  const ids: CliId[] = ["claude", "codex", "gemini"];
   const entries = await Promise.all(
     ids.map(async (id) => {
       const p = findExecutable(id);
@@ -109,6 +109,16 @@ export function killAllChildren() {
     }
   }
   liveChildren.clear();
+}
+
+/** A tracked shell process for the in-app terminal (stopped with the app, like agents). */
+export function spawnShell(cwd: string): ChildProcess {
+  if (IS_WIN) {
+    // "-Command -" reads the script from stdin, so user text is never parsed as process arguments.
+    return track(spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"], { cwd, env: childEnv(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }));
+  }
+  const shell = process.env.SHELL && path.isAbsolute(process.env.SHELL) ? process.env.SHELL : "/bin/bash";
+  return track(spawn(shell, ["-s"], { cwd, env: childEnv(), detached: true, stdio: ["pipe", "pipe", "pipe"] }));
 }
 
 export function spawnCli(exe: string, args: string[], cwd: string): ChildProcess {

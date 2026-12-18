@@ -11,6 +11,7 @@ import { basename } from "@/lib/api";
 import { useSession, type Message, type Part } from "@/lib/session";
 import { AgentGlyph } from "./Dock";
 import { Markdown } from "./Markdown";
+import { Terminal as TerminalPanel } from "./Terminal";
 import { FileIcon } from "./Sidebar";
 import { Glass, Kbd, cx, spring } from "./glass";
 
@@ -133,8 +134,7 @@ function Notice({ part }: { part: Extract<Part, { kind: "notice" }> }) {
   );
 }
 
-function ApprovalBar({ msg }: { msg: Message }) {
-  const { approve, streaming } = useSession();
+function ApprovalBar({ msg, approve, streaming }: { msg: Message; approve: (id: string) => void; streaming: boolean }) {
   if (!msg.denied?.length || msg.streaming) return null;
   const names = Array.from(new Set(msg.denied.map((d) => d.name)));
   return (
@@ -172,7 +172,7 @@ function ApprovalBar({ msg }: { msg: Message }) {
   );
 }
 
-function UserBubble({ msg }: { msg: Message }) {
+export function UserBubble({ msg }: { msg: Message }) {
   const text = msg.parts[0]?.kind === "text" ? msg.parts[0].text : "";
   return (
     <motion.div initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={spring} className="flex justify-end">
@@ -201,7 +201,13 @@ function UserBubble({ msg }: { msg: Message }) {
   );
 }
 
-function AssistantMessage({ msg }: { msg: Message }) {
+/** Approval comes from the main session by default; Side-by-Side panes pass their own. */
+function MainApproval({ msg }: { msg: Message }) {
+  const { approve, streaming } = useSession();
+  return <ApprovalBar msg={msg} approve={approve} streaming={streaming} />;
+}
+
+export function AssistantMessage({ msg, approval }: { msg: Message; approval?: { approve: (id: string) => void; streaming: boolean } }) {
   const def = AGENTS.find((a) => a.id === msg.agent)!;
   const lastPart = msg.parts[msg.parts.length - 1];
   const waiting = msg.streaming && (!lastPart || (lastPart.kind === "tool" && lastPart.status !== "running") || lastPart.kind === "notice");
@@ -228,7 +234,7 @@ function AssistantMessage({ msg }: { msg: Message }) {
             <Loader2 size={13} className="animate-spin" /> <span className="shimmer-text">{msg.parts.length ? "Working…" : `Starting ${def.cli}…`}</span>
           </div>
         )}
-        <ApprovalBar msg={msg} />
+        {approval ? <ApprovalBar msg={msg} approve={approval.approve} streaming={approval.streaming} /> : <MainApproval msg={msg} />}
       </div>
     </motion.div>
   );
@@ -408,8 +414,21 @@ function PromptBar() {
   );
 }
 
+export function PaneToggle({ value, onChange }: { value: "chat" | "terminal"; onChange: (v: "chat" | "terminal") => void }) {
+  return (
+    <div className="flex items-center rounded-lg bg-ink/[.08] p-0.5 text-[11.5px]" role="tablist" aria-label="Chat or terminal">
+      {(["chat", "terminal"] as const).map((v) => (
+        <button key={v} type="button" role="tab" aria-selected={value === v} onClick={() => onChange(v)} className={cx("flex items-center gap-1 rounded-md px-2 py-0.5 transition", value === v ? "bg-ink/15 text-ink" : "text-ink/55 hover:text-ink")}>
+          {v === "chat" ? <MessageCircle size={12} /> : <Terminal size={12} />} {v === "chat" ? "Chat" : "Terminal"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Chat() {
   const { messages, clear, streaming, workspace, projectPath } = useSession();
+  const [pane, setPane] = useState<"chat" | "terminal">("chat");
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -431,12 +450,16 @@ export function Chat() {
             </span>
           )}
         </div>
-        {messages.length > 0 && (
+        <div className="flex items-center gap-2">
+          <PaneToggle value={pane} onChange={setPane} />
+          {pane === "chat" && messages.length > 0 && (
           <button type="button" onClick={clear} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-ink/55 transition hover:bg-ink/10 hover:text-ink" title="Start a new conversation">
             <Plus size={13} /> New chat
           </button>
-        )}
+          )}
+        </div>
       </div>
+      {pane === "terminal" ? <TerminalPanel startCwd={workspace === "project" ? projectPath : null} /> : <>
       <div
         ref={scroller}
         onScroll={(e) => {
@@ -450,6 +473,7 @@ export function Chat() {
         </div>
       </div>
       <PromptBar />
+      </>}
     </Glass>
   );
 }

@@ -2,9 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentEvent, ToolView, Workspace } from "./agent-events";
-import { AGENTS, type AgentId, type Mode } from "./agents";
+import { AGENTS, isAgentId, type AgentId, type Mode } from "./agents";
 import { api, basename, streamAgent, type CliInfo } from "./api";
-import type { HistoryMessage, SessionSummary } from "./history-types";
+import { createTurn, uid } from "./turn";
+import { SOURCE_AGENT, type HistoryMessage, type SessionSummary } from "./history-types";
 
 export type ToolStatus = "running" | "done" | "error" | "denied";
 
@@ -47,7 +48,12 @@ export interface Stats {
 
 const EMPTY_STATS: Stats = { tokensIn: 0, tokensOut: 0, costUsd: 0, toolCalls: 0, filesEdited: [], turns: 0, perTurn: [] };
 
+export type View = "chat" | "split";
+export const isView = (v: unknown): v is View => v === "chat" || v === "split";
+
 interface Ctx {
+  view: View;
+  setView: (v: View) => void;
   agent: AgentId;
   setAgent: (a: AgentId) => void;
   workspace: Workspace;
@@ -101,8 +107,6 @@ interface Ctx {
 
 const SessionContext = createContext<Ctx | null>(null);
 
-let idSeq = 0;
-const uid = () => `${Date.now().toString(36)}-${(idSeq++).toString(36)}`;
 const PREFS_KEY = "lgcc.session.v2";
 const CARRY_MAX = 80_000;
 
@@ -117,6 +121,7 @@ function buildCarry(title: string, messages: HistoryMessage[]): string {
 }
 
 interface Prefs {
+  view: View;
   agent: AgentId;
   workspace: Workspace;
   projectPath: string | null;
@@ -125,6 +130,7 @@ interface Prefs {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const [view, setView] = useState<View>("chat");
   const [agent, setAgentState] = useState<AgentId>("claude");
   const [workspace, setWorkspaceState] = useState<Workspace>("chat");
   const [projectPath, setProjectPath] = useState<string | null>(null);
@@ -174,7 +180,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (raw) {
         const p = JSON.parse(raw) as Partial<Prefs>;
         /* eslint-disable react-hooks/set-state-in-effect -- one-time hydration from localStorage */
-        if (p.agent === "claude" || p.agent === "codex") setAgentState(p.agent);
+        if (isAgentId(p.agent)) setAgentState(p.agent);
+        if (isView(p.view)) setView(p.view);
         if (p.workspace === "chat" || p.workspace === "project") setWorkspaceState(p.workspace);
         if (typeof p.projectPath === "string") setProjectPath(p.projectPath);
         if (Array.isArray(p.recents)) setRecents(p.recents.filter((r) => typeof r === "string").slice(0, 8));
@@ -189,9 +196,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!prefsLoaded.current) return;
-    const p: Prefs = { agent, workspace, projectPath, recents, mode };
+    const p: Prefs = { view, agent, workspace, projectPath, recents, mode };
     localStorage.setItem(PREFS_KEY, JSON.stringify(p));
-  }, [agent, workspace, projectPath, recents, mode]);
+  }, [view, agent, workspace, projectPath, recents, mode]);
 
   const refreshClis = useCallback(() => {
     api
@@ -284,78 +291,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!raf) raf = requestAnimationFrame(flush);
       };
       const patchStats = (fn: (s: Stats) => Stats) => setStatsByKey((all) => ({ ...all, [key]: fn(all[key] ?? EMPTY_STATS) }));
-      const endThinking = () => {
-        cur.parts = cur.parts.map((p) => (p.kind === "think" && p.active ? { ...p, active: false, ms: Date.now() - p.startedAt } : p));
-      };
       let outTokens = 0;
 
       patchStats((s) => ({ ...s, turns: s.turns + 1 }));
 
+      const turn = createTurn(cur, {
+        onSession: (id) => {
+          rememberSession(sessKey, id);
+          delete carryContext.current[key];
+        },
+        onToolCall: () => patchStats((s) => ({ ...s, toolCalls: s.toolCalls + 1 })),
+        onFileEdited: (target) => patchStats((s) => (s.filesEdited.includes(target) ? s : { ...s, filesEdited: [...s.filesEdited, target] })),
+        onResult: (e) => {
+          outTokens += e.tokensOut;
+          patchStats((s) => ({ ...s, tokensIn: s.tokensIn + e.tokensIn, tokensOut: s.tokensOut + e.tokensOut, costUsd: s.costUsd + (e.costUsd ?? 0) }));
+        },
+      });
       const handle = (e: AgentEvent) => {
-        switch (e.t) {
-          case "init":
-            if (e.sessionId) {
-              rememberSession(sessKey, e.sessionId);
-              delete carryContext.current[key];
-            }
-            cur.model = e.model;
-            break;
-          case "text": {
-            endThinking();
-            const last = cur.parts[cur.parts.length - 1];
-            if (last && last.kind === "text") cur.parts[cur.parts.length - 1] = { ...last, text: last.text + e.delta };
-            else cur.parts.push({ kind: "text", id: uid(), text: e.delta });
-            break;
-          }
-          case "thinking":
-            if (e.active) {
-              if (!cur.parts.some((p) => p.kind === "think" && p.active)) cur.parts.push({ kind: "think", id: uid(), active: true, startedAt: Date.now(), ms: 0 });
-            } else endThinking();
-            break;
-          case "tool_start":
-            endThinking();
-            cur.parts.push({ kind: "tool", id: e.id || uid(), tool: e.tool, status: "running", output: "" });
-            patchStats((s) => ({ ...s, toolCalls: s.toolCalls + 1 }));
-            break;
-          case "tool_end": {
-            const i = cur.parts.findIndex((p) => p.kind === "tool" && p.id === e.id);
-            if (i >= 0) {
-              const p = cur.parts[i] as Extract<Part, { kind: "tool" }>;
-              cur.parts[i] = { ...p, status: e.denied ? "denied" : e.ok ? "done" : "error", output: e.output };
-              if (e.ok && (p.tool.kind === "edit" || p.tool.kind === "write") && p.tool.target) {
-                const target = p.tool.target;
-                patchStats((s) => (s.filesEdited.includes(target) ? s : { ...s, filesEdited: [...s.filesEdited, target] }));
-              }
-            }
-            break;
-          }
-          case "denied": {
-            cur.denied = e.tools;
-            const ids = new Set(e.tools.map((d) => d.id));
-            cur.parts = cur.parts.map((p) => (p.kind === "tool" && ids.has(p.id) ? { ...p, status: "denied" } : p));
-            break;
-          }
-          case "result":
-            if (e.sessionId) rememberSession(sessKey, e.sessionId);
-            cur.costUsd = e.costUsd;
-            cur.durationMs = e.durationMs;
-            outTokens += e.tokensOut;
-            patchStats((s) => ({ ...s, tokensIn: s.tokensIn + e.tokensIn, tokensOut: s.tokensOut + e.tokensOut, costUsd: s.costUsd + (e.costUsd ?? 0) }));
-            break;
-          case "error":
-            endThinking();
-            cur.parts.push({ kind: "notice", id: uid(), level: "error", text: e.message });
-            break;
-          case "stderr":
-          case "done":
-            break;
-        }
+        turn.handle(e);
         schedule();
       };
 
       const carried = sessionIds.current[sessKey] ? undefined : carryContext.current[key];
       const sendText = carried ? `${carried}${text}` : text;
 
+      let failure: string | undefined;
       (async () => {
         try {
           for await (const ev of streamAgent(
@@ -374,19 +334,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             handle(ev);
           }
         } catch (err) {
-          if (!ctrl.signal.aborted) cur.parts.push({ kind: "notice", id: uid(), level: "error", text: err instanceof Error ? err.message : String(err) });
+          failure = err instanceof Error ? err.message : String(err);
         } finally {
-          if (ctrl.signal.aborted) cur.parts.push({ kind: "notice", id: uid(), level: "info", text: "Stopped." });
-          endThinking();
-          cur.parts = cur.parts.map((p) => (p.kind === "tool" && p.status === "running" ? { ...p, status: ctrl.signal.aborted ? "error" : "done" } : p));
-          cur.streaming = false;
+          turn.finish(ctrl.signal.aborted, failure);
           if (raf) cancelAnimationFrame(raf);
           flush();
           patchStats((s) => ({ ...s, perTurn: [...s.perTurn, outTokens].slice(-16) }));
           if (abortRef.current === ctrl) abortRef.current = null;
           setStreaming(false);
           if (workspace === "project") setFsVersion((n) => n + 1);
-          if (agent === "claude") setHistoryVersion((n) => n + 1);
+          setHistoryVersion((n) => n + 1);
         }
       })();
     },
@@ -435,13 +392,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const missingFolder = !imported && !sum.isChat && !!sum.cwd && !sum.cwdExists;
         const ws: Workspace = sum.isChat || !sum.cwd || missingFolder ? "chat" : "project";
         const key = ws === "chat" ? "chat" : `project:${sum.cwd}`;
-        const loaded: Message[] = d.messages.map((m) => ({ id: `${s.id}:${m.id}`, role: m.role, agent: "claude", parts: m.parts, createdAt: m.createdAt || sum.updatedAt, model: m.model ?? null }));
-        const info = (text: string): Message => ({ id: uid(), role: "assistant", agent: "claude", parts: [{ kind: "notice", id: uid(), level: "info", text }], createdAt: sum.createdAt });
-        if (d.truncated) loaded.unshift(info("This is a long conversation, so only the most recent messages are shown. Claude still remembers all of it."));
+        const owner: AgentId = SOURCE_AGENT[sum.source];
+        const loaded: Message[] = d.messages.map((m) => ({ id: `${s.id}:${m.id}`, role: m.role, agent: owner, parts: m.parts, createdAt: m.createdAt || sum.updatedAt, model: m.model ?? null }));
+        const info = (text: string): Message => ({ id: uid(), role: "assistant", agent: owner, parts: [{ kind: "notice", id: uid(), level: "info", text }], createdAt: sum.createdAt });
+        if (d.truncated) loaded.unshift(info(`This is a long conversation, so only the most recent messages are shown. ${AGENTS.find((a) => a.id === owner)!.name} still remembers all of it.`));
         if (imported) loaded.unshift(info("Imported from Claude.ai. Send a message to keep going: Claude Code gets this whole conversation as context."));
         if (missingFolder) loaded.push(info(`The folder this conversation used (${sum.cwd}) no longer exists, so a new message here starts a fresh General Chat.`));
 
-        setAgentState("claude");
+        setAgentState(owner);
+        setView("chat");
         setWorkspaceState(ws);
         if (ws === "project" && sum.cwd) {
           const cwd = sum.cwd;
@@ -453,7 +412,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setThreads((t) => ({ ...t, [key]: loaded }));
         setStatsByKey((all) => ({ ...all, [key]: EMPTY_STATS }));
         for (const k of Object.keys(sessionIds.current)) if (k.endsWith(`|${key}`)) delete sessionIds.current[k];
-        rememberSession(`claude|${key}`, missingFolder || imported ? null : sum.id);
+        rememberSession(`${owner}|${key}`, missingFolder || imported ? null : sum.id);
         if (imported) carryContext.current[key] = buildCarry(sum.title, d.messages);
         else delete carryContext.current[key];
         showToast(`Opened “${sum.title}”`);
@@ -467,7 +426,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [rememberSession, showToast],
   );
 
-  const activeSessionId = activeSessions[`claude|${threadKey}`] ?? null;
+  const activeSessionId = activeSessions[`${agent}|${threadKey}`] ?? null;
 
   const attach = useCallback(
     (path: string) => {
@@ -481,6 +440,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider
       value={{
+        view, setView,
         agent, setAgent, workspace, setWorkspace, projectPath, openProject, recents, mode, setMode, clis, refreshClis,
         messages, streaming, send, approve, stop, clear, draft, setDraft, attachments, attach, detach, stats, fsVersion, bumpFs,
         historyVersion, activeSessionId, loadingSessionId, openSession,

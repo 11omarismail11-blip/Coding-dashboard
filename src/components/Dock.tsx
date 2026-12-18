@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
-import { ChevronDown, Folder, FolderOpen, MessageCircle, PanelLeft, PanelRight, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ChevronDown, Columns2, Folder, FolderOpen, MessageCircle, MessagesSquare, PanelLeft, PanelRight, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
 import { AGENTS, WORKSPACES, type AgentId } from "@/lib/agents";
 import { basename } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -21,6 +21,13 @@ export function AgentGlyph({ id, size = 16 }: { id: AgentId; size?: number }) {
       </svg>
     );
   }
+  if (id === "gemini") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+        <path d="M12 2c.6 5.3 4.7 9.4 10 10-5.3.6-9.4 4.7-10 10-.6-5.3-4.7-9.4-10-10 5.3-.6 9.4-4.7 10-10z" fill={color} />
+      </svg>
+    );
+  }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke={color} strokeWidth="2" />
@@ -28,6 +35,11 @@ export function AgentGlyph({ id, size = 16 }: { id: AgentId; size?: number }) {
     </svg>
   );
 }
+
+const VIEWS = [
+  { id: "chat" as const, title: "Chat: one agent, your recent chats, files and a terminal" },
+  { id: "split" as const, title: "Side-by-Side: two agents answer the same prompt at once" },
+];
 
 function Segmented<T extends string>({
   items,
@@ -95,7 +107,7 @@ function AgentSwitcher() {
             )}
             <span className="relative flex items-center gap-2">
               <AgentGlyph id={a.id} size={15} />
-              <span className="hidden md:inline">{a.name}</span>
+              <span className="hidden 2xl:inline">{a.name}</span>
               <StatusDot status={status} pulse={status === "busy"} />
             </span>
           </button>
@@ -154,6 +166,20 @@ export function Dock() {
       </div>
 
       <Segmented
+        label="View"
+        layoutId="view-pill"
+        value={s.view}
+        onChange={s.setView}
+        items={VIEWS}
+        render={(id) => (
+          <>
+            {id === "chat" ? <MessagesSquare size={14} /> : <Columns2 size={14} />}
+            <span className="hidden sm:inline">{id === "chat" ? "Chat" : "Side-by-Side"}</span>
+          </>
+        )}
+      />
+
+      <Segmented
         label="Workspace"
         layoutId="ws-pill"
         value={s.workspace}
@@ -162,23 +188,25 @@ export function Dock() {
         render={(id) => (
           <>
             {id === "chat" ? <MessageCircle size={14} /> : <Folder size={14} />}
-            <span>{id === "chat" ? "Chat" : "Project"}</span>
+            <span className="hidden md:inline">{id === "chat" ? "General" : "Project"}</span>
           </>
         )}
       />
 
-      <AgentSwitcher />
+      {s.view === "chat" && <AgentSwitcher />}
 
-      <IconButton title={s.sidebarOpen ? "Hide sidebar" : "Show chats & files"} active={s.sidebarOpen} onClick={() => s.setSidebarOpen((v) => !v)}>
-        <PanelLeft size={16} />
-      </IconButton>
+      {s.view === "chat" && (
+        <IconButton title={s.sidebarOpen ? "Hide sidebar" : "Show chats & files"} active={s.sidebarOpen} onClick={() => s.setSidebarOpen((v) => !v)}>
+          <PanelLeft size={16} />
+        </IconButton>
+      )}
       {isProject && <ProjectButton />}
 
       <div className="flex-1" />
 
-      <IconButton title={s.bentoOpen ? "Hide session panel" : "Show session panel (stats, notes, workflows)"} active={s.bentoOpen && !s.studioOpen} onClick={() => { s.setStudioOpen(false); s.setBentoOpen((v) => !v); }}>
+      {s.view === "chat" && <IconButton title={s.bentoOpen ? "Hide session panel" : "Show session panel (stats, notes, workflows)"} active={s.bentoOpen && !s.studioOpen} onClick={() => { s.setStudioOpen(false); s.setBentoOpen((v) => !v); }}>
         <PanelRight size={16} />
-      </IconButton>
+      </IconButton>}
       <PowerMenu />
       <motion.button
         type="button"

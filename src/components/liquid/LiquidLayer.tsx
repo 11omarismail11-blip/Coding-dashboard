@@ -21,7 +21,7 @@ import { PAINTERS, drawCover } from "./wallpapers";
  * Plates never contain DOM, so typing and streaming cost the shader nothing.
  */
 
-export const PLATE_IDS = ["dock", "sidebar", "chat", "prompt", "bento", "studio"] as const;
+export const PLATE_IDS = ["dock", "sidebar", "chat", "pane2", "prompt", "bento", "studio"] as const;
 export type PlateId = (typeof PLATE_IDS)[number];
 
 type LG = { destroy(): void; markChanged(el?: HTMLElement): void };
