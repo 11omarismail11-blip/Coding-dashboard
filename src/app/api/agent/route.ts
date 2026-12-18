@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { classifyTool, type AgentEvent, type AgentRequest } from "@/lib/agent-events";
+import { geminiSessionCwd } from "@/lib/server/agent-history";
 import { claudeToolView, str, toolResultText, truncate } from "@/lib/server/claude-format";
 import { chatHome, detectClis, killTree, spawnCli } from "@/lib/server/cli";
 import { rejectIfNotLocal } from "@/lib/server/security";
@@ -36,6 +37,9 @@ function friendlyError(agent: AgentName, message: string): string {
   if (/ENOENT|not recognized|command not found/i.test(message)) return `Couldn't start ${LABEL[agent]}. Install it with: ${INSTALL[agent]}`;
   return message;
 }
+
+/** Gemini's reply when `--resume` names a chat it can't find in the current folder. */
+const NO_SESSION_RE = /no previous session|session[^\n]{0,40}(?:not found|does not exist|could not be found)|invalid session|could not find (?:a |the )?session/i;
 
 const DENIAL_RE =/(permission|haven't granted|has not been granted|not allowed|denied|requires approval)/i;
 
@@ -290,7 +294,12 @@ export async function POST(req: Request) {
     // Headless because stdin is not a TTY; the prompt arrives on stdin (never on the command line).
     const approval = body.workspace === "chat" ? "default" : mode === "plan" ? "plan" : mode === "auto" ? "yolo" : "default";
     args = ["--output-format", "stream-json", "--approval-mode", approval, "--skip-trust"];
-    if (sessionId) args.push("--resume", sessionId);
+    if (sessionId) {
+      args.push("--resume", sessionId);
+      // Gemini keeps chats per folder: continue in the folder this chat was started in.
+      const home = await geminiSessionCwd(sessionId).catch(() => null);
+      if (home) cwd = home;
+    }
   } else {
     args = ["exec", "--json", "--skip-git-repo-check", "-C", cwd];
     if (mode === "auto" && body.workspace === "project") args.push("--full-auto");
@@ -322,54 +331,93 @@ export async function POST(req: Request) {
         }
       };
 
-      const child = spawnCli(info.path!, args, cwd);
-      const parser = body.agent === "claude" ? makeClaudeParser(emit) : body.agent === "gemini" ? makeGeminiParser(emit, cwd) : makeCodexParser(emit, cwd);
-      const stderrTail: string[] = [];
-      let buf = "";
-
+      let child: ReturnType<typeof spawnCli> | null = null;
       req.signal.addEventListener("abort", () => {
-        killTree(child);
+        if (child) killTree(child);
         finish();
       });
 
-      child.stdout?.setEncoding("utf8");
-      child.stdout?.on("data", (chunk: string) => {
-        buf += chunk;
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (!line) continue;
-          try {
-            parser.line(JSON.parse(line) as Record<string, unknown>);
-          } catch {
-            emit({ t: "stderr", line: line.slice(0, 500) });
+      /**
+       * Runs the CLI once. When resuming a Gemini chat, events are held back until Gemini shows it found
+       * the chat; if it says "No previous session found" instead, we quietly start a fresh chat.
+       */
+      const launch = (argv: string[], canRetry: boolean) => {
+        let holding = canRetry;
+        let noSession = false;
+        const held: AgentEvent[] = [];
+        const out: Emit = (e) => {
+          if (!holding) return emit(e);
+          const text = e.t === "error" ? e.message : e.t === "stderr" ? e.line : "";
+          if (text && NO_SESSION_RE.test(text)) noSession = true;
+          held.push(e);
+          // Any real output means the chat was found: stop holding and pass everything through.
+          if (e.t === "text" || e.t === "tool_start" || e.t === "thinking") {
+            holding = false;
+            held.splice(0).forEach(emit);
           }
-        }
-      });
-      child.stderr?.setEncoding("utf8");
-      child.stderr?.on("data", (chunk: string) => {
-        for (const l of chunk.split(/\r?\n/)) {
-          if (!l.trim()) continue;
-          stderrTail.push(l);
-          if (stderrTail.length > 30) stderrTail.shift();
-          emit({ t: "stderr", line: l.slice(0, 500) });
-        }
-      });
-      child.on("error", (err) => {
-        emit({ t: "error", message: `Failed to start ${body.agent}: ${err.message}` });
-        finish();
-      });
-      child.on("close", (code) => {
-        if (!parser.resultSeen && code !== 0 && !req.signal.aborted) {
-          emit({ t: "error", message: stderrTail.slice(-6).join("\n") || `${body.agent} exited with code ${code}` });
-        }
-        emit({ t: "done", code });
-        finish();
-      });
+        };
+        const flush = () => {
+          holding = false;
+          held.splice(0).forEach(emit);
+        };
 
-      child.stdin?.on("error", () => {});
-      child.stdin?.end(buildPrompt(body), "utf8");
+        const proc = spawnCli(info.path!, argv, cwd);
+        child = proc;
+        const parser = body.agent === "claude" ? makeClaudeParser(out) : body.agent === "gemini" ? makeGeminiParser(out, cwd) : makeCodexParser(out, cwd);
+        const stderrTail: string[] = [];
+        let buf = "";
+
+        proc.stdout?.setEncoding("utf8");
+        proc.stdout?.on("data", (chunk: string) => {
+          buf += chunk;
+          let nl: number;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            try {
+              parser.line(JSON.parse(line) as Record<string, unknown>);
+            } catch {
+              out({ t: "stderr", line: line.slice(0, 500) });
+            }
+          }
+        });
+        proc.stderr?.setEncoding("utf8");
+        proc.stderr?.on("data", (chunk: string) => {
+          for (const l of chunk.split(/\r?\n/)) {
+            if (!l.trim()) continue;
+            stderrTail.push(l);
+            if (stderrTail.length > 30) stderrTail.shift();
+            out({ t: "stderr", line: l.slice(0, 500) });
+          }
+        });
+        proc.on("error", (err) => {
+          flush();
+          emit({ t: "error", message: `Failed to start ${body.agent}: ${err.message}` });
+          finish();
+        });
+        proc.on("close", (code) => {
+          if (req.signal.aborted) return finish();
+          if (holding && noSession) {
+            // The chat isn't saved where Gemini looks: start a new one with the same message.
+            emit({ t: "text", delta: "_I couldn't find the earlier Gemini chat on this computer, so this is a new chat._\n\n" });
+            const i = argv.indexOf("--resume");
+            launch(i >= 0 ? [...argv.slice(0, i), ...argv.slice(i + 2)] : argv, false);
+            return;
+          }
+          flush();
+          if (!parser.resultSeen && code !== 0) {
+            emit({ t: "error", message: stderrTail.slice(-6).join("\n") || `${body.agent} exited with code ${code}` });
+          }
+          emit({ t: "done", code });
+          finish();
+        });
+
+        proc.stdin?.on("error", () => {});
+        proc.stdin?.end(buildPrompt(body), "utf8");
+      };
+
+      launch(args, body.agent === "gemini" && !!sessionId);
     },
   });
 

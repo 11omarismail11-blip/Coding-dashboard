@@ -99,6 +99,12 @@ export const api = {
     const res = await lgFetch("/api/system", { method: "POST", headers: { ...HEADERS, "content-type": "application/json" }, body: JSON.stringify({ action: "stop" }) });
     if (!res.ok) throw new Error(`Couldn't stop the app (${res.status})`);
   },
+  /** Opens the AI in a real PowerShell (Windows) or Terminal (Mac) window, continuing the chat when there is one. */
+  openCli: async (agent: "claude" | "codex" | "gemini", cwd: string | null, sessionId: string | null) => {
+    const res = await lgFetch("/api/system", { method: "POST", headers: { ...HEADERS, "content-type": "application/json" }, body: JSON.stringify({ action: "open-cli", agent, cwd, sessionId }) });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data.ok) throw new Error(data.error ?? `Couldn't open a terminal window (${res.status})`);
+  },
   clis: (refresh = false) => getJson<{ clis: Record<"claude" | "codex" | "gemini", CliInfo> }>(`/api/agent${refresh ? "?refresh=1" : ""}`),
 };
 

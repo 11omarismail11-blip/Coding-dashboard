@@ -8,6 +8,7 @@ import { basename, streamAgent } from "@/lib/api";
 import { useSession, type Message } from "@/lib/session";
 import { createTurn, uid } from "@/lib/turn";
 import { AssistantMessage, PaneToggle, UserBubble } from "./Chat";
+import { OpenInTerminal } from "./OpenInTerminal";
 import { AgentGlyph } from "./Dock";
 import { Terminal } from "./Terminal";
 import { Glass, StatusDot, cx, spring } from "./glass";
@@ -21,12 +22,14 @@ function usePane(initial: AgentId) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [streaming, setStreaming] = useState(false);
   const sessionId = useRef<string | null>(null);
+  const [liveSessionId, setLiveSessionId] = useState<string | null>(null); // mirror of the ref, for rendering
   const abort = useRef<AbortController | null>(null);
 
   const stop = useCallback(() => abort.current?.abort(), []);
   const reset = useCallback(() => {
     abort.current?.abort();
     sessionId.current = null;
+    setLiveSessionId(null);
     setMessages([]);
   }, []);
   const setAgent = useCallback(
@@ -53,7 +56,10 @@ function usePane(initial: AgentId) {
         const snap: Message = { ...cur, parts: [...cur.parts] };
         setMessages((m) => m.map((x) => (x.id === cur.id ? snap : x)));
       };
-      const turn = createTurn(cur, { onSession: (id) => (sessionId.current = id) });
+      const turn = createTurn(cur, { onSession: (id) => {
+          sessionId.current = id;
+          setLiveSessionId(id);
+        } });
       let failure: string | undefined;
       (async () => {
         try {
@@ -92,7 +98,7 @@ function usePane(initial: AgentId) {
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  return { agent, setAgent, messages, streaming, run, stop, reset, approve };
+  return { agent, setAgent, messages, streaming, run, stop, reset, approve, sessionId: liveSessionId };
 }
 
 type Pane = ReturnType<typeof usePane>;
@@ -137,6 +143,7 @@ function PaneView({ pane, plate, side }: { pane: Pane; plate: "chat" | "pane2"; 
           })}
         </div>
         <span className="flex-1" />
+        <OpenInTerminal agent={pane.agent} sessionId={pane.sessionId} cwd={workspace === "project" ? projectPath : null} />
         <PaneToggle value={view} onChange={setView} />
         {view === "chat" && pane.messages.length > 0 && (
           <button type="button" onClick={pane.reset} disabled={pane.streaming} className="grid h-6 w-6 place-items-center rounded-md text-ink/55 hover:bg-ink/10 hover:text-ink disabled:opacity-40" title="New conversation in this pane">

@@ -11,6 +11,7 @@ import { basename } from "@/lib/api";
 import { useSession, type Message, type Part } from "@/lib/session";
 import { AgentGlyph } from "./Dock";
 import { Markdown } from "./Markdown";
+import { OpenInTerminal } from "./OpenInTerminal";
 import { Terminal as TerminalPanel } from "./Terminal";
 import { FileIcon } from "./Sidebar";
 import { Glass, Kbd, cx, spring } from "./glass";
@@ -451,6 +452,7 @@ export function Chat() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          <OpenInTerminal />
           <PaneToggle value={pane} onChange={setPane} />
           {pane === "chat" && messages.length > 0 && (
           <button type="button" onClick={clear} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-ink/55 transition hover:bg-ink/10 hover:text-ink" title="Start a new conversation">

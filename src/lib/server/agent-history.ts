@@ -349,6 +349,20 @@ export async function listGeminiSessions(): Promise<SessionSummary[]> {
   return out.filter((s): s is SessionSummary => !!s);
 }
 
+/**
+ * The folder a Gemini chat was started in. Gemini keeps chats per folder, so `--resume` only finds
+ * a chat when it runs in that same folder. Returns null when unknown or the folder is gone.
+ */
+export async function geminiSessionCwd(id: string): Promise<string | null> {
+  const home = norm(chatHome());
+  const want = id.toLowerCase();
+  for (const f of await geminiFiles()) {
+    const summary = await summarizeGemini(f, home).catch(() => null);
+    if (summary?.id === want) return summary.cwdExists ? summary.cwd : null;
+  }
+  return null;
+}
+
 export async function loadGeminiSession(id: string): Promise<SessionDetail | null> {
   const home = norm(chatHome());
   for (const f of await geminiFiles()) {
